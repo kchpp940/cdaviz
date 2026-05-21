@@ -128,7 +128,8 @@ var note = document.getElementById('note');
 var whiteboard = document.getElementById('whiteboard');
 document.getElementById('render-btn').addEventListener("click", renderVisualization, false);
 var csvData = null;
-var selectedCsv = localStorage.getItem("selectedCsv");
+var selectedFileId = localStorage.getItem("selectedFileId");
+var selectedFileName = localStorage.getItem("selectedFileName");
 var tsFormatter = document.getElementById("ts-format-selector");
 tsFormatter.addEventListener("change", updateTsFormat, false);
 var tsFormat = "seconds";
@@ -140,12 +141,12 @@ settings.xAxisLabel = "Time";
 settings.yAxisLabel = "Value";
 
 function getCsvData(){
-  if(selectedCsv == null){
+  if(selectedFileId == null){
     alert("Selected CSV file not found in cache, dashboard problem. Do you have HTML5 support for local storage?");
     return;
   }
   note.innerHTML = "NOTE: depending on CSV filesize, it may take a while for the data to load and the UI interaction to work properly. You will be notified on load completion.";
-  var dataUrl = getBaseUrl() + "/api/csv/" + selectedCsv;
+  var dataUrl = getBaseUrl() + "/api/csv/" + encodeURIComponent(selectedFileId);
   d3.csv(dataUrl, function(error, data) {
     if (error){
       alert("Failed to fetch data from selected CSV file on the server. Is network down? Otherwise, server issue.");
@@ -153,7 +154,7 @@ function getCsvData(){
     }
     csvData = data;
     updateParamList();
-    note.innerHTML = "NOTE: CSV data has been fully loaded.";
+    note.innerHTML = "NOTE: CSV data has been fully loaded." + (selectedFileName ? "  文件: " + selectedFileName : "");
   });
 }
 

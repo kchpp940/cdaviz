@@ -71,7 +71,7 @@ document.getElementById('download-csv-btn').addEventListener("click", downloadCs
 document.getElementById("csvfile").onchange = function() {
     document.getElementById("form").submit();
 };
-var selectedCsv = null;
+var selectedFile = null;
 var discoveredCsvs = [];
 
 function loadExistingCsvFiles(){
@@ -91,19 +91,23 @@ loadExistingCsvFiles();
 function createCsvList(csvs){
   for(var i = 0; i < csvs.length; i++){
     var opt = document.createElement("option");
-    opt.setAttribute("value",csvs[i].filename);
-    opt.innerHTML = csvs[i].filename;
+    opt.setAttribute("value", csvs[i].fileId);
+    opt.innerHTML = csvs[i].originalName;
     csvSelector.appendChild(opt);
   }
 }
 
 function trackSelection(evt){
-  selectedCsv = evt.target.value;
-  localStorage.setItem("selectedCsv",selectedCsv);
+  var fileId = evt.target.value;
+  selectedFile = discoveredCsvs.find(function(f) { return f.fileId === fileId; });
+  if (selectedFile) {
+    localStorage.setItem("selectedFileId", selectedFile.fileId);
+    localStorage.setItem("selectedFileName", selectedFile.originalName);
+  }
 }
 
 function startVisualization(){
-  if(selectedCsv == null){
+  if(selectedFile == null){
     alert("No CSV file selected.");
     return;
   }
@@ -111,16 +115,23 @@ function startVisualization(){
 }
 
 function deleteCsv(){
-  var dataUrl = getBaseUrl() + "/api/csv/" + selectedCsv;
+  if(selectedFile == null){
+    alert("No CSV file selected.");
+    return;
+  }
+  if(!confirm("确定要删除文件 \"" + selectedFile.originalName + "\" 吗？")) {
+    return;
+  }
+  var dataUrl = getBaseUrl() + "/api/csv/" + encodeURIComponent(selectedFile.fileId);
   var http = new XMLHttpRequest();
   http.open("DELETE", dataUrl);
   http.onreadystatechange = function() {
     if(http.readyState == 4){
       if(http.status == 200){
-        //console.log(selectedCsv+" deleted successfully");
         location.reload(true);
       }else{
         console.log(http.status+": "+http.responseText);
+        alert("删除失败：" + http.responseText);
       }
     }
   };
@@ -128,7 +139,11 @@ function deleteCsv(){
 }
 
 function downloadCsv(){
-  var dataUrl = getBaseUrl() + "/downloads/" + selectedCsv;
+  if(selectedFile == null){
+    alert("No CSV file selected.");
+    return;
+  }
+  var dataUrl = getBaseUrl() + "/api/csv/" + encodeURIComponent(selectedFile.fileId) + "/download";
   window.open(dataUrl,"_blank");
 }
 </script>
