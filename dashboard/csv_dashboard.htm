@@ -73,7 +73,7 @@ circle {
     	</div>&nbsp;&nbsp;&nbsp;
       <div class="right">
         <span># of bins: &nbsp;</span>
-        <input id="bin-count" type="text" size="3" value="10"></input>
+        <input id="bin-size" type="text" size="3" value="10"></input>
     	</div>&nbsp;&nbsp;&nbsp;
   	</div>
     <br/>
@@ -138,6 +138,7 @@ settings.width = null;
 settings.height = null;
 settings.xAxisLabel = "Time";
 settings.yAxisLabel = "Value";
+settings.regressionTypes = ["linear", "polynomial", "exponential", "power", "logarithmic"];
 
 function getCsvData(){
   if(selectedCsv == null){
@@ -237,11 +238,12 @@ function renderVisualization(){
       for(var i = 0; i < csvData.length; i++){
         histogramData.push(csvData[i][selectedCsvDataFields[0]])
       }
-      var binCount = Number(document.getElementById('bin-count').value);
+      var binSize = parseInt(document.getElementById('bin-size').value);
       var domain = {'min': 0, 'max': 0};
-      domain.min = Number(document.getElementById('min-bin-x').value);
-      domain.max = Number(document.getElementById('max-bin-x').value);
-      renderGenericHistogram("whiteboard", histogramData, domain, binCount);
+      domain.min = parseInt(document.getElementById('min-bin-x').value);
+      domain.max = parseInt(document.getElementById('max-bin-x').value);
+      renderGenericHistogram("whiteboard",histogramData,domain,binSize);
+      note.innerHTML = "";
       break;
     case "table":
       renderGenericTable("whiteboard",csvData,selectedCsvDataFields);
