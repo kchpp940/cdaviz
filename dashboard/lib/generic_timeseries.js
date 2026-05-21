@@ -8,7 +8,7 @@ chartSizing.margins = {top: 20, right: 80, bottom: 30, left: 50};
 chartSizing.width = 960 - chartSizing.margins.left - chartSizing.margins.right;
 chartSizing.height = 500 - chartSizing.margins.top - chartSizing.margins.bottom;
 
-function renderGenericTimeseries(baseElementIdToRenderInside,dataset,timestampField,dataFields,tsRenderConfig,settings){
+function renderGenericTimeseries(baseElementIdToRenderInside,dataset,timestampField,dataFields,tsFormat,settings){
 
   if(settings.width != null){
     chartSizing.width = settings.width - chartSizing.margins.left - chartSizing.margins.right;
@@ -18,80 +18,38 @@ function renderGenericTimeseries(baseElementIdToRenderInside,dataset,timestampFi
     chartSizing.height = settings.height - chartSizing.margins.top - chartSizing.margins.bottom;
   }
 
-  var renderCfg = tsConfig.validateAndNormalize(tsRenderConfig);
-  var fmtStr = renderCfg.formatString;
-  var parseDate = d3.time.format.utc(fmtStr).parse;
-
-  function parseTimestamp(rawValue){
-    if(rawValue instanceof Date){
-      return isNaN(rawValue.getTime()) ? null : rawValue;
-    }
-    var parsed;
-    switch(renderCfg.type){
-    case "seconds":
-      var sec = +rawValue;
-      parsed = isNaN(sec) ? null : new Date(sec * 1000);
-      break;
-    case "ms":
-      var ms = +rawValue;
-      parsed = isNaN(ms) ? null : new Date(ms);
-      break;
-    case "custom":
-    case "iso":
-    default:
-      parsed = parseDate(rawValue);
-    }
-    return (parsed && !isNaN(parsed.getTime())) ? parsed : null;
+  //preprocess the dataset before visualizing
+  var tsFormatToUse = "%Y-%m-%dT%H:%M:%S.%LZ";
+  if(tsFormat != "seconds" && tsFormat != "ms" && tsFormat != ""){
+    tsFormatToUse = tsFormat;
   }
-
-  var validDataset = [];
-  var parseFailCount = 0;
-
-  for(var di = 0; di < dataset.length; di++){
-    var d = dataset[di];
-
-    var parsedTs = parseTimestamp(d[timestampField]);
-    if(parsedTs == null){
-      parseFailCount++;
-      continue;
-    }
-    d[timestampField] = parsedTs;
-
-    var dataFieldsValid = true;
-    for(var i = 0; i < dataFields.length; i++){
-      if(typeof d[dataFields[i]] !== 'number'){
-        var numVal = +d[dataFields[i]];
-        if(isNaN(numVal)){
-          dataFieldsValid = false;
-          break;
-        }
-        d[dataFields[i]] = numVal;
+  var parseDate = d3.time.format.utc(tsFormatToUse).parse;
+  dataset.forEach(function(d) {
+    //parse the timestamp as needed
+    if(!(d[timestampField] instanceof Date)){
+      switch(tsFormat){
+      case "seconds":
+        d[timestampField] = new Date(+d[timestampField]*1000);
+        break;
+      case "ms":
+        d[timestampField] = new Date(+d[timestampField]);
+        break;
+      default:
+        d[timestampField] = parseDate(d[timestampField]);
       }
     }
-
-    if(dataFieldsValid){
-      validDataset.push(d);
+    //typecast to # if needed
+    for(var i = 0; i < dataFields.length; i++){
+      if(typeof d[dataFields[i]] !== 'number'){
+          d[dataFields[i]] = +d[dataFields[i]];
+      }
     }
-  }
-
-  if(parseFailCount > 0){
-    console.warn("Timeseries: skipped " + parseFailCount + " rows with format type='" + renderCfg.type + "' fmt='" + fmtStr + "'");
-  }
-
-  if(validDataset.length === 0){
-    console.error("Timeseries: no valid rows. Format type='" + renderCfg.type + "' fmt='" + fmtStr + "'");
-    var note = document.getElementById('note');
-    if(note){
-      note.innerHTML = "ERROR: No valid data rows. Check timestamp format matches your data.";
-    }
-    return;
-  }
-
-  validDataset.sort(function(a,b){
-    return a[timestampField] - b[timestampField];
   });
 
-  dataset = validDataset;
+  //sort data by date/time in case they don't come pre-sorted
+  dataset.sort(function(a,b) {
+    return a[timestampField] - b[timestampField];
+  });
 
   var color = d3.scale.category20();
   color.domain(dataFields);

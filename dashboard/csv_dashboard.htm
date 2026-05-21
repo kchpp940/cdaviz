@@ -73,7 +73,7 @@ circle {
     	</div>&nbsp;&nbsp;&nbsp;
       <div class="right">
         <span># of bins: &nbsp;</span>
-        <input id="bin-size" type="text" size="3" value="10"></input>
+        <input id="bin-count" type="text" size="3" value="10"></input>
     	</div>&nbsp;&nbsp;&nbsp;
   	</div>
     <br/>
@@ -106,10 +106,9 @@ circle {
       <div class="middle">Step 2c (timeseries only):
         <select id="ts-format-selector">
           <option value="default-opt">What timestamp format?</option>
-          <option value="seconds">seconds since epoch</option>
+          <option value="seconds" selected>seconds since epoch</option>
           <option value="ms">milliseconds since epoch</option>
-          <option value="iso">ISO8601 (UTC, e.g. 2024-01-01T12:00:00.000Z)</option>
-          <option value="custom">custom date format...</option>
+          <option value="custom">custom date format (defaults to ISO8601)</option>
         </select>
     	</div>&nbsp;&nbsp;&nbsp;
       <div class="right">Step 3:
@@ -132,17 +131,7 @@ var csvData = null;
 var selectedCsv = localStorage.getItem("selectedCsv");
 var tsFormatter = document.getElementById("ts-format-selector");
 tsFormatter.addEventListener("change", updateTsFormat, false);
-
-function syncTsFormatUi(){
-  var currentType = tsConfig.getType();
-  for(var i = 0; i < tsFormatter.options.length; i++){
-    if(tsFormatter.options[i].value === currentType){
-      tsFormatter.selectedIndex = i;
-      break;
-    }
-  }
-}
-syncTsFormatUi();
+var tsFormat = "seconds";
 
 var settings = {};
 settings.width = null;
@@ -248,12 +237,11 @@ function renderVisualization(){
       for(var i = 0; i < csvData.length; i++){
         histogramData.push(csvData[i][selectedCsvDataFields[0]])
       }
-      var binSize = parseInt(document.getElementById('bin-size').value);
+      var binCount = Number(document.getElementById('bin-count').value);
       var domain = {'min': 0, 'max': 0};
-      domain.min = parseInt(document.getElementById('min-bin-x').value);
-      domain.max = parseInt(document.getElementById('max-bin-x').value);
-      renderGenericHistogram("whiteboard",histogramData,domain,binSize);
-      note.innerHTML = "";
+      domain.min = Number(document.getElementById('min-bin-x').value);
+      domain.max = Number(document.getElementById('max-bin-x').value);
+      renderGenericHistogram("whiteboard", histogramData, domain, binCount);
       break;
     case "table":
       renderGenericTable("whiteboard",csvData,selectedCsvDataFields);
@@ -275,14 +263,7 @@ function renderVisualization(){
         alert("You didn't select a timestamp field to use as x-axis for time series");
         return;
       }else{
-        var rawCfg = tsConfig.forRender();
-        var finalCfg = tsConfig.validateAndNormalize(rawCfg);
-        if(finalCfg.type !== rawCfg.type || finalCfg.customFormat !== rawCfg.customFormat){
-          console.warn("Timeseries config corrected: " + JSON.stringify(rawCfg) + " → " + JSON.stringify(finalCfg));
-          tsConfig.set(finalCfg.type, finalCfg.customFormat);
-          syncTsFormatUi();
-        }
-        renderGenericTimeseries("whiteboard",csvData,tsSelector.selectedOptions[0].value,selectedCsvDataFields,finalCfg,settings);
+        renderGenericTimeseries("whiteboard",csvData,tsSelector.selectedOptions[0].value,selectedCsvDataFields,tsFormat,settings);
         note.innerHTML = "";
       }
   }
@@ -294,23 +275,15 @@ function clearCanvasForNewVisual(){
 }
 
 function updateTsFormat(){
-  var type = tsFormatter.selectedOptions[0].value;
-  if(type === "custom"){
-    var customFormat = prompt("Please enter the custom date format (recognized by d3.js):\n%Y-%m-%d %H:%M:%S\n%Y/%m/%d\n%b %d, %Y\n...");
-    if(customFormat == null || customFormat.trim() === ""){
-      alert("Cancelled. Using default ISO8601 format.");
-      tsConfig.set("iso", "");
-      syncTsFormatUi();
-      return;
-    }
-    tsConfig.set("custom", customFormat.trim());
-  }else if(type === "default-opt"){
-    syncTsFormatUi();
-    return;
+  if(tsFormatter.selectedOptions[0].value == "custom"){
+    tsFormat = prompt("Please enter the custom date format (recognized by d3.js), leave empty for default of ISO8601: %Y-%m-%dT%H:%M:%S.%LZ");
+    if(tsFormat == null){
+      tsFormat = "";
+      alert("Warning: you cancelled the operation, please select the desired timestamp format again before proceeding or we'll assume you want default ISO8601: %Y-%m-%dT%H:%M:%S.%LZ");
+    } 
   }else{
-    tsConfig.set(type, "");
+    tstFormat = tsFormatter.selectedOptions[0].value;
   }
-  syncTsFormatUi();
 }
 
 getCsvData();
