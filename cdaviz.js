@@ -4,266 +4,8 @@ var fs = require('fs');
 var path = require('path');
 var os = require('os');
 var dns = require('dns');
-var crypto = require('crypto');
 
-var UPLOAD_DIR = path.join(__dirname, 'data', 'uploads');
-var DATA_DIR = path.join(__dirname, 'data');
-var INDEX_FILE = path.join(DATA_DIR, '.file-index.json');
-var INDEX_TMP_PREFIX = path.join(DATA_DIR, '.file-index.tmp');
-
-function ensureDataDir() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(UPLOAD_DIR)) {
-    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(INDEX_FILE)) {
-    fs.writeFileSync(INDEX_FILE, JSON.stringify({}), 'utf8');
-  }
-}
-
-function generateFileId() {
-  return Date.now().toString(36) + '_' + crypto.randomBytes(6).toString('hex');
-}
-
-function generateDeleteKey() {
-  return crypto.randomBytes(16).toString('hex');
-}
-
-function getStoredPath(storedName) {
-  return path.join(UPLOAD_DIR, storedName);
-}
-
-function fileExists(storedName) {
-  return fs.existsSync(getStoredPath(storedName));
-}
-
-function deleteFileSafe(storedName) {
-  var filePath = getStoredPath(storedName);
-  try {
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-      return true;
-    }
-  } catch (e) {
-    console.log('Warning: failed to delete file ' + storedName + ': ' + e.message);
-  }
-  return false;
-}
-
-function loadFileIndex() {
-  ensureDataDir();
-  try {
-    var content = fs.readFileSync(INDEX_FILE, 'utf8');
-    return JSON.parse(content);
-  } catch (e) {
-    console.log('Warning: failed to load index, using empty: ' + e.message);
-    return {};
-  }
-}
-
-function saveFileIndexAtomic(index) {
-  ensureDataDir();
-  var tmpFile = INDEX_TMP_PREFIX + '.' + process.pid + '.' + Date.now();
-  fs.writeFileSync(tmpFile, JSON.stringify(index, null, 2), 'utf8');
-  fs.renameSync(tmpFile, INDEX_FILE);
-}
-
-function findFileRecord(fileId) {
-  var index = loadFileIndex();
-  return index[fileId] || null;
-}
-
-function buildFileRecord(fileId, originalName, storedName) {
-  return {
-    fileId: fileId,
-    originalName: originalName,
-    storedName: storedName || (fileId + '.csv'),
-    uploadTime: Date.now(),
-    deleteKey: generateDeleteKey()
-  };
-}
-
-function commitFileTransaction(record) {
-  var index = loadFileIndex();
-  index[record.fileId] = record;
-  saveFileIndexAtomic(index);
-  return true;
-}
-
-function rollbackFileTransaction(fileId, storedName) {
-  deleteFileSafe(storedName);
-  var index = loadFileIndex();
-  if (index[fileId]) {
-    delete index[fileId];
-    saveFileIndexAtomic(index);
-  }
-}
-
-function getFileList() {
-  var index = loadFileIndex();
-  return Object.keys(index).map(function(fileId) {
-    var rec = index[fileId];
-    return {
-      fileId: rec.fileId,
-      originalName: rec.originalName,
-      uploadTime: rec.uploadTime,
-      downloadUrl: '/api/csv/' + rec.fileId + '/download',
-      previewUrl: '/api/csv/' + rec.fileId
-    };
-  });
-}
-
-function repairOrphanFile(filename) {
-  var fileId = generateFileId();
-  var storedName = fileId + '.csv';
-  var oldPath = getStoredPath(filename);
-  var newPath = getStoredPath(storedName);
-
-  try {
-    fs.renameSync(oldPath, newPath);
-    var record = buildFileRecord(fileId, filename, storedName);
-    commitFileTransaction(record);
-    console.log('Repaired orphan file: ' + filename + ' -> ' + storedName);
-    return true;
-  } catch (e) {
-    console.log('Failed to repair orphan ' + filename + ': ' + e.message);
-    if (fs.existsSync(newPath) && !fs.existsSync(oldPath)) {
-      try { fs.renameSync(newPath, oldPath); } catch (re) {}
-    }
-    return false;
-  }
-}
-
-function checkIntegrity() {
-  ensureDataDir();
-  var index = loadFileIndex();
-  var repairedCount = 0;
-
-  var diskFiles = [];
-  try {
-    diskFiles = fs.readdirSync(UPLOAD_DIR).filter(function(f) {
-      return f.endsWith('.csv');
-    });
-  } catch (e) {
-    console.log('Warning: cannot read upload dir: ' + e.message);
-    return;
-  }
-
-  var indexedStoredNames = {};
-  Object.keys(index).forEach(function(fileId) {
-    indexedStoredNames[index[fileId].storedName] = fileId;
-  });
-
-  var orphanFiles = diskFiles.filter(function(f) {
-    return !indexedStoredNames[f];
-  });
-
-  orphanFiles.forEach(function(f) {
-    if (repairOrphanFile(f)) {
-      repairedCount++;
-    }
-  });
-
-  var invalidRecords = [];
-  Object.keys(index).forEach(function(fileId) {
-    var rec = index[fileId];
-    if (!fileExists(rec.storedName)) {
-      invalidRecords.push(fileId);
-    }
-  });
-
-  if (invalidRecords.length > 0) {
-    invalidRecords.forEach(function(fileId) {
-      delete index[fileId];
-      console.log('Removed invalid record (file missing): ' + fileId);
-      repairedCount++;
-    });
-    saveFileIndexAtomic(index);
-  }
-
-  if (repairedCount > 0) {
-    console.log('Integrity check completed, repaired ' + repairedCount + ' issues');
-  } else {
-    console.log('Integrity check passed, all files consistent');
-  }
-}
-
-function migrateSingleFile(dir, filename) {
-  var fileId = generateFileId();
-  var storedName = fileId + '.csv';
-  var oldPath = path.join(dir, filename);
-  var newPath = getStoredPath(storedName);
-
-  try {
-    fs.renameSync(oldPath, newPath);
-  } catch (e) {
-    console.log('Failed to move file ' + filename + ': ' + e.message);
-    if (fs.existsSync(newPath)) {
-      try { fs.unlinkSync(newPath); } catch (ce) {}
-    }
-    return false;
-  }
-
-  try {
-    var record = buildFileRecord(fileId, filename, storedName);
-    commitFileTransaction(record);
-    console.log('Migrated: ' + path.join(dir, filename) + ' -> ' + storedName);
-    return true;
-  } catch (e) {
-    console.log('Failed to commit migration for ' + filename + ': ' + e.message);
-    try {
-      fs.renameSync(newPath, oldPath);
-    } catch (re) {
-      console.log('Warning: cannot rollback file ' + storedName);
-    }
-    return false;
-  }
-}
-
-function migrateExistingFiles() {
-  ensureDataDir();
-  var index = loadFileIndex();
-  var migratedCount = 0;
-
-  var oldUploadDir = path.join(__dirname, 'public', 'uploads');
-  var dirsToScan = [];
-  if (fs.existsSync(oldUploadDir) && oldUploadDir !== UPLOAD_DIR) {
-    dirsToScan.push(oldUploadDir);
-  }
-
-  var indexedStoredNames = {};
-  Object.keys(index).forEach(function(id) {
-    indexedStoredNames[index[id].storedName] = true;
-  });
-
-  dirsToScan.forEach(function(dir) {
-    var files = [];
-    try {
-      files = fs.readdirSync(dir).filter(function(f) {
-        return f.endsWith('.csv') && f !== '.file-index.json';
-      });
-    } catch (e) {
-      return;
-    }
-
-    files.forEach(function(filename) {
-      if (migrateSingleFile(dir, filename)) {
-        migratedCount++;
-      }
-    });
-  });
-
-  if (migratedCount > 0) {
-    console.log('Migration completed, ' + migratedCount + ' files migrated');
-  }
-}
-
-ensureDataDir();
-migrateExistingFiles();
-checkIntegrity();
-
+//express.js related stuff for web/API server
 var express = require('express');
 var serveStatic = require('serve-static');
 var bodyParser = require('body-parser');
@@ -288,137 +30,124 @@ var argv = require('yargs')
     .argv;
 
 var app = express();
-app.use(bodyParser.json());
+app.use(bodyParser.json()); // for parsing application/json
 
+//app.use(bodyParser.urlencoded({ extended: true })); // for parsing application/x-www-form-urlencoded
+
+//serve client side dashboard pages that make AJAX calls to this server
 app.use('/dashboard', express.static(__dirname + '/dashboard'));
 
+//homepage & other files
 app.use(serveStatic('dashboard', {'index': ['index.html', 'index.htm', 'default.html', 'default.htm'], 'dotfiles': 'ignore'}));
 app.get('/', function (req, res) {
     res.redirect('/dashboard');
 });
 
-var multer  = require('multer');
-var pendingUploads = {};
+//expose uploaded files for download
+app.use('/downloads', express.static(__dirname + '/public/uploads'));
 
+//### start dashboard public APIs & server methods that generate HTML web content dynamically
+var multer  = require('multer');
 var storage = multer.diskStorage({
     destination: function (req, file, cb) {
-      cb(null, UPLOAD_DIR);
+      cb(null, 'public/uploads/');
     },
     filename: function (req, file, cb) {
-      var fileId = generateFileId();
-      var storedName = fileId + '.csv';
-      pendingUploads[fileId] = {
-        originalName: file.originalname,
-        storedName: storedName
-      };
-      cb(null, storedName);
+      cb(null, file.originalname + '_uploaded-at_' + Date.now() + '.csv');
     }
 });
 
+/*
+function fileFilterFnc (req, file, cb) {
+    //if file ends in ".csv", & has commas in the content?
+    cb(null, true);
+    //else
+    cb(null, false);
+}
+var upload = multer({ storage: storage, fileFilter: fileFilterFnc });
+*/
 var upload = multer({ storage: storage });
 
 app.get('/api/csv', function (req, res) {
-    var files = getFileList();
-    res.send(JSON.stringify(files));
+    var fs = require('fs');
+    var csvFiles = [];
+    fs.readdir('public/uploads/', function(err, items) {
+        for(var i = 0; i < items.length; i++) {
+          csvFiles.push({'filename': items[i]});
+          //if(argv.verbose) console.log(items[i]);
+        }
+      res.send(JSON.stringify(csvFiles));
+    });
 });
 
 app.post('/api/csv', upload.single('csvfile'), function (req, res) {
-    if (req.file) {
-      var filename = path.basename(req.file.filename);
-      var fileId = filename.replace('.csv', '');
-      var pending = pendingUploads[fileId];
+    // req.file is the `csvfile` file
+    // req.body will hold the text fields, if there were any
+    //var result = {'uploadedFile': req.file.filename};
+  	//res.send(JSON.stringify(result));
 
-      if (pending && fileExists(pending.storedName)) {
-        try {
-          var record = buildFileRecord(fileId, pending.originalName, pending.storedName);
-          commitFileTransaction(record);
-          console.log('Uploaded: ' + pending.originalName + ' -> ' + pending.storedName);
-        } catch (err) {
-          console.log('Failed to commit upload: ' + err.message);
-          rollbackFileTransaction(fileId, pending.storedName);
-        }
-      }
-      delete pendingUploads[fileId];
-    }
+    /* we do a redirect to force browser client to "refresh" the dashboard
+     * upon upload completion to see the new CSV file in the list for selection
+     * since we're doing a form POST and not an AJAX call here
+     */
     res.redirect('/dashboard/index.htm');
 });
 
-app.get('/api/csv/:fileId', function (req, res) {
-    var record = findFileRecord(req.params.fileId);
-    if (!record) {
-      res.status(404).send('File not found');
-      return;
-    }
-    var filePath = getStoredPath(record.storedName);
-    if (!fs.existsSync(filePath)) {
-      res.status(404).send('File not found');
-      return;
-    }
+app.get('/api/csv/:filename', function (req, res) {
+    var fs = require('fs');
+    ///* works only for small files up to 100-200 MB
     try{
-      var csvData = fs.readFileSync(filePath, 'utf8');
+      var csvData = fs.readFileSync("public/uploads/"+req.params.filename, 'utf8');
       res.send(csvData);
     }catch(err){
-      console.log("Problem reading CSV: " + err.message);
-      res.send('');
+      //TODO - log file size for reference... 
+      console.log("Problem reading/sending CSV, might be too large filesize?, %s\n",err.message);
+      res.send(''); //let the client handle empty data when failed to parse large CSV
     }
-});
-
-app.get('/api/csv/:fileId/download', function (req, res) {
-    var record = findFileRecord(req.params.fileId);
-    if (!record) {
-      res.status(404).send('File not found');
-      return;
-    }
-    var filePath = getStoredPath(record.storedName);
-    if (!fs.existsSync(filePath)) {
-      res.status(404).send('File not found');
-      return;
-    }
-    var encodedName = encodeURIComponent(record.originalName);
-    res.setHeader('Content-Disposition', 'attachment; filename*=UTF-8\'\'' + encodedName);
+    //*/
+    //for large files ~ 300+ MB, use these methods?
+    //see http://stackoverflow.com/questions/40166844/filesize-limit-in-reading-files-with-node-js-and-serving-output-as-http-response
+    /*
+    //var stats = fs.statSync(filepath);
+    //var fileSizeInBytes = stats["size"];
+    //res.setHeader('Content-Length', fileSizeInBytes);
+    //res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    const readable = fs.createReadStream("public/uploads/" + req.params.filename);
+    readable.on('data', function(chunk){
+      res.write(chunk);
+    });
+    readable.on('end', function(){
+      res.end();
+    });
+    */
+    /*
+    var filepath = "public/uploads/"+req.params.filename;
+    var stats = fs.statSync(filepath);
+    var fileSizeInBytes = stats["size"];
+    res.setHeader('Content-Length', fileSizeInBytes);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    var stream = fs.createReadStream(filePath);
+    var stream = fs.createReadStream(filepath);
     stream.pipe(res);
+    */
 });
 
-app.delete('/api/csv/:fileId', function (req, res) {
-    var fileId = req.params.fileId;
-    var record = findFileRecord(fileId);
-    if (!record) {
-      res.status(404).send('File not found');
-      return;
-    }
+app.delete('/api/csv/:filename', function (req, res) {
+    var fs = require('fs');
+    fs.unlinkSync("public/uploads/"+req.params.filename);
+    res.send("[]");
+    /* up to the browser client / dashboard to do the refresh to show
+     * updated list of CSV files after deletion
+     */
+});  
+//### end APIs
 
-    var filePath = getStoredPath(record.storedName);
-    var fileExisted = fs.existsSync(filePath);
-    var index = loadFileIndex();
-    delete index[fileId];
-
-    try {
-      saveFileIndexAtomic(index);
-      if (fileExisted) {
-        fs.unlinkSync(filePath);
-      }
-      res.send("[]");
-    } catch (err) {
-      console.log('Delete error for ' + fileId + ': ' + err.message);
-
-      var checkIndex = loadFileIndex();
-      if (!checkIndex[fileId] && fileExisted && fs.existsSync(filePath)) {
-        checkIndex[fileId] = record;
-        saveFileIndexAtomic(checkIndex);
-        console.log('Recovered record for: ' + fileId);
-      }
-
-      res.status(500).send('Delete failed: ' + err.message);
-    }
-});
-
+//finally server startup & shutdown procedures
 process.on('SIGINT', function() {
     console.log("Attempting graceful shutdown...");
     process.exit();
 });
 
+//get app & versioning info
 var appInfo = JSON.parse(fs.readFileSync('./package.json', 'utf8'));
 console.log("\n%s v%s dashboard", appInfo.name, appInfo.version);
 
@@ -438,5 +167,7 @@ if(argv.address != "0.0.0.0"){
 	    });
 	}
     }catch(err){
+        //no need to log anything here?
+        //console.log(err);
     }
 }

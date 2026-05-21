@@ -106,9 +106,10 @@ circle {
       <div class="middle">Step 2c (timeseries only):
         <select id="ts-format-selector">
           <option value="default-opt">What timestamp format?</option>
-          <option value="seconds" selected>seconds since epoch</option>
+          <option value="seconds">seconds since epoch</option>
           <option value="ms">milliseconds since epoch</option>
-          <option value="custom">custom date format (defaults to ISO8601)</option>
+          <option value="iso">ISO8601 (UTC, e.g. 2024-01-01T12:00:00.000Z)</option>
+          <option value="custom">custom date format...</option>
         </select>
     	</div>&nbsp;&nbsp;&nbsp;
       <div class="right">Step 3:
@@ -128,11 +129,20 @@ var note = document.getElementById('note');
 var whiteboard = document.getElementById('whiteboard');
 document.getElementById('render-btn').addEventListener("click", renderVisualization, false);
 var csvData = null;
-var selectedFileId = localStorage.getItem("selectedFileId");
-var selectedFileName = localStorage.getItem("selectedFileName");
+var selectedCsv = localStorage.getItem("selectedCsv");
 var tsFormatter = document.getElementById("ts-format-selector");
 tsFormatter.addEventListener("change", updateTsFormat, false);
-var tsFormat = "seconds";
+
+function syncTsFormatUi(){
+  var currentType = tsConfig.getType();
+  for(var i = 0; i < tsFormatter.options.length; i++){
+    if(tsFormatter.options[i].value === currentType){
+      tsFormatter.selectedIndex = i;
+      break;
+    }
+  }
+}
+syncTsFormatUi();
 
 var settings = {};
 settings.width = null;
@@ -141,12 +151,12 @@ settings.xAxisLabel = "Time";
 settings.yAxisLabel = "Value";
 
 function getCsvData(){
-  if(selectedFileId == null){
+  if(selectedCsv == null){
     alert("Selected CSV file not found in cache, dashboard problem. Do you have HTML5 support for local storage?");
     return;
   }
   note.innerHTML = "NOTE: depending on CSV filesize, it may take a while for the data to load and the UI interaction to work properly. You will be notified on load completion.";
-  var dataUrl = getBaseUrl() + "/api/csv/" + encodeURIComponent(selectedFileId);
+  var dataUrl = getBaseUrl() + "/api/csv/" + selectedCsv;
   d3.csv(dataUrl, function(error, data) {
     if (error){
       alert("Failed to fetch data from selected CSV file on the server. Is network down? Otherwise, server issue.");
@@ -154,7 +164,7 @@ function getCsvData(){
     }
     csvData = data;
     updateParamList();
-    note.innerHTML = "NOTE: CSV data has been fully loaded." + (selectedFileName ? "  文件: " + selectedFileName : "");
+    note.innerHTML = "NOTE: CSV data has been fully loaded.";
   });
 }
 
@@ -265,7 +275,14 @@ function renderVisualization(){
         alert("You didn't select a timestamp field to use as x-axis for time series");
         return;
       }else{
-        renderGenericTimeseries("whiteboard",csvData,tsSelector.selectedOptions[0].value,selectedCsvDataFields,tsFormat,settings);
+        var rawCfg = tsConfig.forRender();
+        var finalCfg = tsConfig.validateAndNormalize(rawCfg);
+        if(finalCfg.type !== rawCfg.type || finalCfg.customFormat !== rawCfg.customFormat){
+          console.warn("Timeseries config corrected: " + JSON.stringify(rawCfg) + " → " + JSON.stringify(finalCfg));
+          tsConfig.set(finalCfg.type, finalCfg.customFormat);
+          syncTsFormatUi();
+        }
+        renderGenericTimeseries("whiteboard",csvData,tsSelector.selectedOptions[0].value,selectedCsvDataFields,finalCfg,settings);
         note.innerHTML = "";
       }
   }
@@ -277,15 +294,23 @@ function clearCanvasForNewVisual(){
 }
 
 function updateTsFormat(){
-  if(tsFormatter.selectedOptions[0].value == "custom"){
-    tsFormat = prompt("Please enter the custom date format (recognized by d3.js), leave empty for default of ISO8601: %Y-%m-%dT%H:%M:%S.%LZ");
-    if(tsFormat == null){
-      tsFormat = "";
-      alert("Warning: you cancelled the operation, please select the desired timestamp format again before proceeding or we'll assume you want default ISO8601: %Y-%m-%dT%H:%M:%S.%LZ");
-    } 
+  var type = tsFormatter.selectedOptions[0].value;
+  if(type === "custom"){
+    var customFormat = prompt("Please enter the custom date format (recognized by d3.js):\n%Y-%m-%d %H:%M:%S\n%Y/%m/%d\n%b %d, %Y\n...");
+    if(customFormat == null || customFormat.trim() === ""){
+      alert("Cancelled. Using default ISO8601 format.");
+      tsConfig.set("iso", "");
+      syncTsFormatUi();
+      return;
+    }
+    tsConfig.set("custom", customFormat.trim());
+  }else if(type === "default-opt"){
+    syncTsFormatUi();
+    return;
   }else{
-    tstFormat = tsFormatter.selectedOptions[0].value;
+    tsConfig.set(type, "");
   }
+  syncTsFormatUi();
 }
 
 getCsvData();
