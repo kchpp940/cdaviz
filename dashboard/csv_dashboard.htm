@@ -44,297 +44,86 @@
 circle {
     fill: steelblue;
 }
-
-/* ===== Analysis Panel Mode styles ===== */
-.cards-toolbar {
-    padding: 8px 16px;
-    background: #F1E8D9;
-    border-bottom: 1px solid #C7B097;
-    display: flex;
-    align-items: center;
-    gap: 16px;
-}
-
-.cards-toolbar .toolbar-label {
-    font-weight: bold;
-}
-
-.add-card-btn {
-    padding: 4px 12px;
-    background: #C7B097;
-    color: #000;
-    border: 1px solid #8a7559;
-    cursor: pointer;
-    font-weight: bold;
-    border-radius: 3px;
-}
-
-.add-card-btn:hover {
-    background: #b69c81;
-}
-
-.cards-container {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    padding: 12px;
-}
-
-.card {
-    flex: 1 1 460px;
-    min-width: 460px;
-    max-width: 100%;
-    background: #ffffff;
-    border: 1px solid #C7B097;
-    border-radius: 6px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-}
-
-.card-header {
-    background: #E9DFCE;
-    padding: 6px 10px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-bottom: 1px solid #C7B097;
-}
-
-.card-title {
-    font-weight: bold;
-    font-size: 13px;
-}
-
-.card-actions {
-    display: flex;
-    gap: 4px;
-}
-
-.card-action-btn {
-    padding: 2px 8px;
-    font-size: 11px;
-    border: 1px solid #8a7559;
-    background: #ffffff;
-    cursor: pointer;
-    border-radius: 3px;
-}
-
-.card-action-btn.danger {
-    background: #f3d8d8;
-}
-
-.card-action-btn:hover {
-    background: #f5ecd8;
-}
-
-.card-action-btn.danger:hover {
-    background: #e6b5b5;
-}
-
-.card-body {
-    padding: 8px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.card-controls {
-    background: #FAF6EE;
-    padding: 6px;
-    border: 1px solid #E4D6BA;
-    border-radius: 4px;
-}
-
-.card-controls .table {
-    width: 100%;
-}
-
-.card-controls .row {
-    display: table-row;
-}
-
-.card-controls .left,
-.card-controls .middle,
-.card-controls .right {
-    display: table-cell;
-    vertical-align: middle;
-    padding: 2px 4px 2px 0;
-    white-space: nowrap;
-    font-size: 12px;
-}
-
-.card-note {
-    min-height: 1.2em;
-    padding: 3px 6px;
-    font-weight: bold;
-    color: red;
-    font-size: 11px;
-    background: #fff5f5;
-    border-left: 3px solid #d47373;
-    border-radius: 2px;
-    display: none;
-}
-
-.card-note.visible {
-    display: block;
-}
-
-.card-canvas {
-    min-height: 300px;
-    padding: 6px;
-    background: #fbfbfb;
-    border-top: 1px solid #eee;
-    overflow: auto;
-}
-
-.empty-dashboard {
-    padding: 24px;
-    text-align: center;
-    color: #888;
-    font-style: italic;
-}
-
-.mode-toggle {
-    padding: 4px 12px;
-    background: #98AFC7;
-    color: #fff;
-    border: 1px solid #5a7a9a;
-    cursor: pointer;
-    font-weight: bold;
-    border-radius: 3px;
-    font-size: 12px;
-}
-
-.mode-toggle:hover {
-    background: #7f9ab8;
-}
 </style>
-
-<!-- ===== Common libs ===== -->
 <script src="lib/common.js" charset="utf-8"></script>
 <script src="//d3js.org/d3.v3.min.js" charset="utf-8"></script>
 <script src="lib/d3.legend.js"></script>
 <script src="//cdn.jsdelivr.net/jstat/1.5.2/jstat.min.js"></script>
+<script src="lib/data_source.js" charset="utf-8"></script>
+<script src="lib/config_manager.js" charset="utf-8"></script>
+<script src="lib/multi_card.js" charset="utf-8"></script>
 <script src="lib/generic_histogram.js" charset="utf-8"></script>
 <script src="lib/generic_table.js" charset="utf-8"></script>
 <script src="lib/generic_timeseries.js" charset="utf-8"></script>
 <script src="lib/generic_trendplot.js" charset="utf-8"></script>
 <script src="lib/regression.min.js"></script>
-
-<!-- ===== Shared modules (used by BOTH single-chart and multi-card) ===== -->
-<script src="lib/profile.js" charset="utf-8"></script>
-<script src="lib/csv_load_result.js" charset="utf-8"></script>
-<script src="lib/config_manager.js" charset="utf-8"></script>
-
-<!-- ===== Chart panel (only active in analysis panel mode) ===== -->
-<script src="lib/chart_panel.js" charset="utf-8"></script>
 </head>
-
 <body>
 <div class="header">
-
-  <!-- ===== Mode toggle bar ===== -->
+  <div class="table">
+    <div class="row">
+    	<div class="left">
+        <span class="menu-labels">Histogram only parameters:
+        </span>
+    	</div>&nbsp;&nbsp;&nbsp;
+      <div class="middle">
+        <span>Min value for bins, x-axis: &nbsp;</span>
+        <input id="min-bin-x" type="text" size="5" value="0"></input>
+    	</div>&nbsp;&nbsp;&nbsp;
+      <div class="middle">
+        <span>Max value for bins, x-axis: &nbsp;</span>
+        <input id="max-bin-x" type="text" size="5" value="10"></input>
+    	</div>&nbsp;&nbsp;&nbsp;
+      <div class="right">
+        <span># of bins: &nbsp;</span>
+        <input id="bin-size" type="text" size="3" value="10"></input>
+    	</div>&nbsp;&nbsp;&nbsp;
+  	</div>
+    <br/>
+  </div>
   <div class="table">
     <div class="row">
       <div class="left">
-        <span class="menu-labels">CSV Dashboard:</span>
-      </div>
-      <div class="middle">
-        <input id="mode-toggle-btn" type="button" value="Switch to Analysis Panel Mode" class="mode-toggle"></input>
-      </div>
-    </div>
-  </div>
-
-  <!-- ===== Single-chart mode header (UI preserved, state via shared modules) ===== -->
-  <div id="single-mode-header">
-    <div class="table">
-      <div class="row">
-        <div class="left">
-          <span class="menu-labels">Histogram only parameters:
-          </span>
-        </div>&nbsp;&nbsp;&nbsp;
-        <div class="middle">
-          <span>Min value for bins, x-axis: &nbsp;</span>
-          <input id="min-bin-x" type="text" size="5" value="0"></input>
-        </div>&nbsp;&nbsp;&nbsp;
-        <div class="middle">
-          <span>Max value for bins, x-axis: &nbsp;</span>
-          <input id="max-bin-x" type="text" size="5" value="10"></input>
-        </div>&nbsp;&nbsp;&nbsp;
-        <div class="right">
-          <span># of bins: &nbsp;</span>
-          <input id="bin-size" type="text" size="3" value="10"></input>
-        </div>&nbsp;&nbsp;&nbsp;
-      </div>
-      <br/>
-    </div>
-    <div class="table">
-      <div class="row">
-        <div class="left">
-          <span class="menu-labels">Common parameters:
-          </span>
-        </div>&nbsp;&nbsp;&nbsp;
-        <div class="middle">Step 1:
-          <select id="visualization-selector">
-            <option value="default-opt">Which visualization?</option>
-            <option value="timeseries" selected>timeseries</option>
-            <option value="histogram">histogram</option>
-            <option value="table">table</option>
-            <option value="trendplot">Trends plot (of x/y line/scatter plot)</option>
-          </select>
-        </div>&nbsp;&nbsp;&nbsp;
-        <div class="middle">Step 2:
-          <select id="data-param-selector">
-            <option value="default-opt">Which parameters?</option>
-          </select>
-        </div>&nbsp;&nbsp;&nbsp;
-        <div class="middle">Step 2b (timeseries, trend, x/y plots only):
-          <select id="ts-param-selector">
-            <option value="default-opt">Which parameter as timestamp or x?</option>
-          </select>
-        </div>&nbsp;&nbsp;&nbsp;
-        <div class="middle">Step 2c (timeseries only):
-          <select id="ts-format-selector">
-            <option value="default-opt">What timestamp format?</option>
-            <option value="seconds" selected>seconds since epoch</option>
-            <option value="ms">milliseconds since epoch</option>
-            <option value="custom">custom date format (defaults to ISO8601)</option>
-          </select>
-        </div>&nbsp;&nbsp;&nbsp;
-        <div class="right">Step 3:
-          <input id="render-btn" type="button" value="Render visualization"></input>
-        </div>
-      </div>
-    </div>
+        <span class="menu-labels">Common parameters:
+        </span>
+    	</div>&nbsp;&nbsp;&nbsp;
+    	<div class="middle">Step 1:
+        <select id="visualization-selector">
+          <option value="default-opt">Which visualization?</option>
+          <option value="timeseries" selected>timeseries</option>
+          <option value="histogram">histogram</option>
+          <option value="table">table</option>
+          <option value="trendplot">Trends plot (of x/y line/scatter plot)</option>
+          <option value="multicard">Multi-card dashboard</option>
+        </select>
+    	</div>&nbsp;&nbsp;&nbsp;
+      <div class="middle">Step 2:
+        <select id="data-param-selector">
+          <option value="default-opt">Which parameters?</option>
+        </select>
+    	</div>&nbsp;&nbsp;&nbsp;
+      <div class="middle">Step 2b (timeseries, trend, x/y plots only):
+        <select id="ts-param-selector">
+          <option value="default-opt">Which parameter as timestamp or x?</option>
+        </select>
+    	</div>&nbsp;&nbsp;&nbsp;
+      <div class="middle">Step 2c (timeseries only):
+        <select id="ts-format-selector">
+          <option value="default-opt">What timestamp format?</option>
+          <option value="seconds" selected>seconds since epoch</option>
+          <option value="ms">milliseconds since epoch</option>
+          <option value="custom">custom date format (defaults to ISO8601)</option>
+        </select>
+    	</div>&nbsp;&nbsp;&nbsp;
+      <div class="right">Step 3:
+        <input id="render-btn" type="button" value="Render visualization"></input>
+    	</div>
+  	</div>
   </div>
 </div>
-
-<!-- ===== Single-chart mode canvas ===== -->
 <p id="note" style="font-weight: bold; color: red;"></p>
 <div id="whiteboard"></div>
-
-<!-- ===== Analysis panel mode container ===== -->
-<div id="panel-mode-container" style="display: none;">
-  <div class="cards-toolbar">
-    <span class="toolbar-label">Analysis Panel:</span>
-    <input id="add-card-btn" type="button" value="+ Add chart card" class="add-card-btn"></input>
-    <span id="panel-global-note" style="color: #555; font-size: 12px;"></span>
-  </div>
-  <div id="cards-container" class="cards-container"></div>
-  <div id="empty-state" class="empty-dashboard">No charts yet. Click "+ Add chart card" to begin.</div>
-</div>
-
 <script>
-/* ==================================================================
- * SHARED STATE — both single-chart and multi-card modes consume the
- * same profile (CsvProfile), config (ConfigManager), and load result
- * (CsvLoadResult) classes.  Single-chart uses one global instance;
- * multi-card creates per-card instances of ConfigManager / CsvLoadResult
- * (they all share the same class definitions).
- * ================================================================== */
-
 var visualSelector = document.getElementById('visualization-selector');
 visualSelector.addEventListener("change", updateParamList, false);
 var paramSelector = document.getElementById('data-param-selector');
@@ -342,107 +131,116 @@ var tsSelector = document.getElementById('ts-param-selector');
 var note = document.getElementById('note');
 var whiteboard = document.getElementById('whiteboard');
 document.getElementById('render-btn').addEventListener("click", renderVisualization, false);
+var csvData = null;
+var loadResult = null;
 var selectedCsv = localStorage.getItem("selectedCsv");
-var tsFormatter = document.getElementById('ts-format-selector');
+var tsFormatter = document.getElementById("ts-format-selector");
 tsFormatter.addEventListener("change", updateTsFormat, false);
+var tsFormat = "seconds";
 
-/* --- Shared load result (same class as multi-card) --- */
-var csvLoadResult = new CsvLoadResult();
-
-/* --- Shared config manager (same class as per-card configs) --- */
-var configMgr = new ConfigManager([]);
-
-/* backward-compat aliases so existing references still work */
-Object.defineProperty(window, 'csvData', {
-  get: function() { return csvLoadResult.getData(); },
-  configurable: true
-});
-Object.defineProperty(window, 'settings', {
-  get: function() { return configMgr.settings; },
-  configurable: true
-});
-Object.defineProperty(window, 'tsFormat', {
-  get: function() { return configMgr.tsFormat; },
-  set: function(v) { configMgr.tsFormat = v; },
-  configurable: true
-});
-
-/* ==================================================================
- * CSV loading — uses shared CsvLoadResult
- * ================================================================== */
+var settings = {};
+settings.width = null;
+settings.height = null;
+settings.xAxisLabel = "Time";
+settings.yAxisLabel = "Value";
 
 function getCsvData(){
   if(selectedCsv == null){
-    alert("Selected CSV file not found in cache, dashboard problem. Do you have HTML5 support for local storage?");
+    alert("Selected data file not found in cache, dashboard problem. Do you have HTML5 support for local storage?");
     return;
   }
-  note.innerHTML = "NOTE: depending on CSV filesize, it may take a while for the data to load and the UI interaction to work properly. You will be notified on load completion.";
-  csvLoadResult.setLoading(selectedCsv);
+  note.innerHTML = "NOTE: depending on data filesize, it may take a while for the data to load and the UI interaction to work properly. You will be notified on load completion.";
   var dataUrl = getBaseUrl() + "/api/csv/" + selectedCsv;
-  d3.csv(dataUrl, function(error, data) {
-    if (error){
-      csvLoadResult.setError("Failed to fetch data from selected CSV file.");
-      alert("Failed to fetch data from selected CSV file on the server. Is network down? Otherwise, server issue.");
-      return console.log(error);
+  DataSource.parseFromUrl(dataUrl, function(ds, err) {
+    if (err || !ds) {
+      alert("Failed to fetch data from selected data file on the server. Is network down? Otherwise, server issue.");
+      note.innerHTML = "";
+      return console.log(err || ds);
     }
-    csvLoadResult.setReady(data, selectedCsv);
-    configMgr.setFields(Object.keys(data[0]));
-
-    /* apply CsvProfile recommendations for default viz type */
-    if (typeof CsvProfile !== 'undefined') {
-      var rec = CsvProfile.recommendForViz(configMgr.vizType, Object.keys(data[0]));
-      if (rec.tsField) configMgr.setTsField(rec.tsField);
-      if (rec.dataFields && rec.dataFields.length > 0) {
-        configMgr.setDataFields(rec.dataFields);
-      }
+    if (ds.error) {
+      alert("Failed to parse data file: " + ds.error);
+      note.innerHTML = "";
+      return;
     }
-
+    var savedConfig = ConfigManager.load(ds.filename);
+    loadResult = new CsvLoadResult(ds, savedConfig);
+    if (!loadResult.ok) {
+      alert("No data rows found in the selected file.");
+      note.innerHTML = "";
+      return;
+    }
+    csvData = loadResult.getRows();
+    if (savedConfig) restoreConfig(savedConfig);
     updateParamList();
-    note.innerHTML = "NOTE: CSV data has been fully loaded.";
-
-    /* notify analysis panel if active */
-    if (typeof ChartPanel !== 'undefined' && ChartPanel.isActive()) {
-      ChartPanel.notifyCsvLoaded(data);
-    }
+    note.innerHTML = "NOTE: Data has been fully loaded.";
   });
 }
 
-/* ==================================================================
- * Field selector population — uses CsvProfile for recommendations
- * ================================================================== */
+function restoreConfig(cfg) {
+  if (!cfg) return;
+  if (cfg.visualization) {
+    for (var i = 0; i < visualSelector.options.length; i++) {
+      if (visualSelector.options[i].value === cfg.visualization) {
+        visualSelector.selectedIndex = i;
+        break;
+      }
+    }
+  }
+  if (cfg.binSize != null) document.getElementById('bin-size').value = cfg.binSize;
+  if (cfg.minBin != null) document.getElementById('min-bin-x').value = cfg.minBin;
+  if (cfg.maxBin != null) document.getElementById('max-bin-x').value = cfg.maxBin;
+  if (cfg.tsFormat) {
+    for (var i = 0; i < tsFormatter.options.length; i++) {
+      if (tsFormatter.options[i].value === cfg.tsFormat) {
+        tsFormatter.selectedIndex = i;
+        break;
+      }
+    }
+    tsFormat = cfg.tsFormat === 'custom' ? (cfg.tsFormatCustom || '') : cfg.tsFormat;
+  }
+}
+
+function saveCurrentConfig() {
+  if (!loadResult || !loadResult.source) return;
+  var cfg = {
+    visualization: visualSelector.selectedOptions[0] ? visualSelector.selectedOptions[0].value : null,
+    binSize: document.getElementById('bin-size').value,
+    minBin: document.getElementById('min-bin-x').value,
+    maxBin: document.getElementById('max-bin-x').value,
+    tsFormat: tsFormatter.selectedOptions[0] ? tsFormatter.selectedOptions[0].value : 'seconds',
+    tsFormatCustom: tsFormat,
+    tsField: tsSelector.selectedOptions[0] ? tsSelector.selectedOptions[0].value : null,
+    dataFields: []
+  };
+  for (var i = 0; i < paramSelector.selectedOptions.length; i++) {
+    cfg.dataFields.push(paramSelector.selectedOptions[i].value);
+  }
+  ConfigManager.save(loadResult.source.filename, cfg);
+}
 
 function updateParamList(){
   resetParamFieldsState();
 
-  var fields = csvLoadResult.getDataFields();
-  for(var i = 0; i < fields.length; i++){
-    var field = fields[i];
+  for(var field in csvData[0]){
+
+    /* For now, don't bother with checking which fields are timestamps
+     * and just add all to list, hoping user smart enough to decide on their own.
+     * Can add in regular expression checks later to filter for dates, times,
+     * timestamps, etc.
+     */
     var opt = document.createElement("option");
     opt.setAttribute("value",field);
     var node = document.createTextNode(field);
     opt.appendChild(node);
     tsSelector.appendChild(opt);
 
+    /* also don't filter out any timestamp related fields here either
+     */
     opt = document.createElement("option");
     opt.setAttribute("value",field);
     node = document.createTextNode(field);
     opt.appendChild(node);
     paramSelector.appendChild(opt);
-  }
-
-  /* auto-select recommended ts field via CsvProfile */
-  if (typeof CsvProfile !== 'undefined' && configMgr.tsField) {
-    var tsOpt = tsSelector.querySelector('option[value="' + configMgr.tsField + '"]');
-    if (tsOpt) tsSelector.value = configMgr.tsField;
-  }
-
-  /* auto-select recommended data fields */
-  if (configMgr.dataFields && configMgr.dataFields.length > 0) {
-    for (var j = 0; j < paramSelector.options.length; j++) {
-      if (configMgr.dataFields.indexOf(paramSelector.options[j].value) >= 0) {
-        paramSelector.options[j].selected = true;
-      }
-    }
   }
 }
 
@@ -452,7 +250,7 @@ function resetParamFieldsState(){
 
   if(visualSelector.selectedOptions[0].value == "histogram"){
     paramSelector.removeAttribute("multiple");
-  }else{
+  }else{ //for all other views
     paramSelector.setAttribute("multiple","multiple");
   }
 
@@ -469,145 +267,110 @@ function resetParamFieldsState(){
   paramSelector.appendChild(opt);
 }
 
-/* ==================================================================
- * Rendering — reads config from shared ConfigManager, data from shared
- * CsvLoadResult, same as multi-card per-card rendering.
- * ================================================================== */
-
 function renderVisualization(){
+
   clearCanvasForNewVisual();
 
-  note.innerHTML = "NOTE: depending on amount of CSV data, it may take a while for the visualization to render, please be patient.";
+  note.innerHTML = "NOTE: depending on amount of data, it may take a while for the visualization to render, please be patient.";
+
+  var selectedCsvTsField = null, selectedCsvDataFields = [];
 
   if(visualSelector.selectedOptions.length == 0){
     alert("You didn't select a visualization type");
     return;
   }
 
-  if(paramSelector.selectedOptions.length == 0){
+  var vizType = visualSelector.selectedOptions[0].value;
+
+  if(paramSelector.selectedOptions.length == 0 && vizType !== 'multicard' && vizType !== 'table'){
     alert("You didn't select data parameter(s) to visualize for");
     return;
   }
 
-  var selectedCsvDataFields = [];
   for(var i = 0; i < paramSelector.selectedOptions.length; i++){
-    selectedCsvDataFields.push(paramSelector.selectedOptions[i].value);
+    var val = paramSelector.selectedOptions[i].value;
+    if (val !== 'default-opt') selectedCsvDataFields.push(val);
   }
 
-  configMgr.setVizType(visualSelector.selectedOptions[0].value);
-  configMgr.setDataFields(selectedCsvDataFields);
+  saveCurrentConfig();
 
-  /* sync ts field from selector */
-  if (tsSelector.selectedOptions.length > 0 && tsSelector.value !== 'default-opt') {
-    configMgr.setTsField(tsSelector.selectedOptions[0].value);
-  }
+  settings.xAxisLabel = "Some Value";
 
-  configMgr.settings.xAxisLabel = "Some Value";
-
-  var data = csvLoadResult.getData();
-  if (!data) {
-    note.innerHTML = "NOTE: CSV data not available yet.";
-    return;
-  }
-
-  switch(configMgr.vizType){
+  switch(vizType){
     case "histogram":
+      if (selectedCsvDataFields.length === 0) {
+        alert("You didn't select data parameter(s) to visualize for");
+        return;
+      }
+      //we only visualize one parameter for histograms, so preprocess data then render
       var histogramData = [];
-      for(var i = 0; i < data.length; i++){
-        histogramData.push(data[i][selectedCsvDataFields[0]])
+      for(var i = 0; i < csvData.length; i++){
+        histogramData.push(csvData[i][selectedCsvDataFields[0]])
       }
       var binSize = parseInt(document.getElementById('bin-size').value);
       var domain = {'min': 0, 'max': 0};
       domain.min = parseInt(document.getElementById('min-bin-x').value);
       domain.max = parseInt(document.getElementById('max-bin-x').value);
-      configMgr.setHistogram(binSize, domain.min, domain.max);
       renderGenericHistogram("whiteboard",histogramData,domain,binSize);
       note.innerHTML = "";
       break;
     case "table":
-      renderGenericTable("whiteboard",data,selectedCsvDataFields);
+      renderGenericTable("whiteboard",csvData,selectedCsvDataFields);
       note.innerHTML = "";
       break;
     case "trendplot":
-      if(!configMgr.tsField){
+      if(tsSelector.selectedOptions.length == 0 || tsSelector.selectedOptions[0].value === 'default-opt'){
         alert("You didn't select a field to use as x-axis for plots");
         return;
+      }else{
+        renderGenericTrendplot("whiteboard",csvData,tsSelector.selectedOptions[0].value,selectedCsvDataFields,settings);
+        note.innerHTML = "";
       }
-      renderGenericTrendplot("whiteboard",data,configMgr.tsField,selectedCsvDataFields,configMgr.settings);
+      break;
+    case "multicard":
+      var cards = MultiCard.getDefaultCards();
+      MultiCard.buildLayout("whiteboard", cards);
+      var options = {
+        timestampField: tsSelector.selectedOptions[0] && tsSelector.selectedOptions[0].value !== 'default-opt' ? tsSelector.selectedOptions[0].value : null,
+        dataFields: selectedCsvDataFields.length > 0 ? selectedCsvDataFields : null,
+        tsFormat: tsFormat,
+        binSize: parseInt(document.getElementById('bin-size').value),
+        minBin: parseInt(document.getElementById('min-bin-x').value),
+        maxBin: parseInt(document.getElementById('max-bin-x').value)
+      };
+      MultiCard.renderAll(loadResult, cards, options);
       note.innerHTML = "";
       break;
     case "timeseries":
     default:
-      configMgr.settings.xAxisLabel = "Time";
-      if(!configMgr.tsField){
+      settings.xAxisLabel = "Time";
+      if(tsSelector.selectedOptions.length == 0 || tsSelector.selectedOptions[0].value === 'default-opt'){
         alert("You didn't select a timestamp field to use as x-axis for time series");
         return;
+      }else{
+        renderGenericTimeseries("whiteboard",csvData,tsSelector.selectedOptions[0].value,selectedCsvDataFields,tsFormat,settings);
+        note.innerHTML = "";
       }
-      renderGenericTimeseries("whiteboard",data,configMgr.tsField,selectedCsvDataFields,configMgr.tsFormat,configMgr.settings);
-      note.innerHTML = "";
   }
 }
 
 function clearCanvasForNewVisual(){
+  //remove existing charts, histogram, etc.
   while (whiteboard.firstChild) whiteboard.removeChild(whiteboard.firstChild);
 }
 
-/* ==================================================================
- * Timestamp format — delegates to shared ConfigManager
- * ================================================================== */
-
 function updateTsFormat(){
   if(tsFormatter.selectedOptions[0].value == "custom"){
-    var custom = prompt("Please enter the custom date format (recognized by d3.js), leave empty for default of ISO8601: %Y-%m-%dT%H:%M:%S.%LZ");
-    if(custom == null){
-      custom = "";
+    tsFormat = prompt("Please enter the custom date format (recognized by d3.js), leave empty for default of ISO8601: %Y-%m-%dT%H:%M:%S.%LZ");
+    if(tsFormat == null){
+      tsFormat = "";
       alert("Warning: you cancelled the operation, please select the desired timestamp format again before proceeding or we'll assume you want default ISO8601: %Y-%m-%dT%H:%M:%S.%LZ");
-    }
-    configMgr.setTsFormat(custom);
+    } 
   }else{
-    configMgr.setTsFormat(tsFormatter.selectedOptions[0].value);
+    tsFormat = tsFormatter.selectedOptions[0].value;
   }
 }
 
-/* ==================================================================
- * MODE TOGGLE — switches between single-chart and analysis panel.
- * Single-chart state (configMgr, csvLoadResult) is shared with the
- * panel mode; each card in the panel gets its own ConfigManager and
- * CsvLoadResult using the SAME class definitions.
- * ================================================================== */
-
-var modeToggleBtn = document.getElementById('mode-toggle-btn');
-var singleModeHeader = document.getElementById('single-mode-header');
-var panelModeContainer = document.getElementById('panel-mode-container');
-var currentMode = 'single';
-
-modeToggleBtn.addEventListener('click', toggleMode, false);
-
-function toggleMode() {
-  if (currentMode === 'single') {
-    currentMode = 'panel';
-    modeToggleBtn.value = 'Switch to Single Chart Mode';
-    singleModeHeader.style.display = 'none';
-    whiteboard.style.display = 'none';
-    note.style.display = 'none';
-    panelModeContainer.style.display = '';
-    if (typeof ChartPanel !== 'undefined') {
-      ChartPanel.activate(csvLoadResult.getData());
-    }
-  } else {
-    currentMode = 'single';
-    modeToggleBtn.value = 'Switch to Analysis Panel Mode';
-    singleModeHeader.style.display = '';
-    whiteboard.style.display = '';
-    note.style.display = '';
-    panelModeContainer.style.display = 'none';
-    if (typeof ChartPanel !== 'undefined') {
-      ChartPanel.deactivate();
-    }
-  }
-}
-
-/* ===== Init ===== */
 getCsvData();
 </script>
 </body>
