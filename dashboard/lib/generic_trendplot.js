@@ -3,6 +3,7 @@
 //and perhaps
 //http://bl.ocks.org/mbostock/3883245
 //http://bl.ocks.org/ZJONSSON/3918369
+declareDashboardScript("generic_trendplot.js");
 
 //Define general dimensions
 var chartSizing = {'margins': {}, 'width': 0, 'height': 0};

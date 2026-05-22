@@ -1,0 +1,58 @@
+{
+  "scripts": {
+    "common.js": {
+      "requires": [],
+      "provides": ["getBaseUrl", "declareDashboardScript", "checkDashboardDeps"]
+    },
+    "d3.v3.min.js": {
+      "requires": [],
+      "provides": ["d3"]
+    },
+    "d3.legend.js": {
+      "requires": ["d3"],
+      "provides": ["d3.legend"]
+    },
+    "jstat.min.js": {
+      "requires": [],
+      "provides": ["jStat"]
+    },
+    "regression.min.js": {
+      "requires": [],
+      "provides": ["regression"]
+    },
+    "generic_histogram.js": {
+      "requires": ["d3", "jStat"],
+      "provides": ["renderGenericHistogram", "histogramSizing"]
+    },
+    "generic_table.js": {
+      "requires": ["d3"],
+      "provides": ["renderGenericTable", "tableStyle"]
+    },
+    "generic_timeseries.js": {
+      "requires": ["d3", "d3.legend"],
+      "provides": ["renderGenericTimeseries", "chartSizing"]
+    },
+    "generic_trendplot.js": {
+      "requires": ["d3", "d3.legend", "regression"],
+      "provides": ["renderGenericTrendplot"]
+    }
+  },
+  "pages": {
+    "index.htm": {
+      "required": ["common.js", "d3.v3.min.js"]
+    },
+    "csv_dashboard.htm": {
+      "required": [
+        "common.js",
+        "d3.v3.min.js",
+        "d3.legend.js",
+        "jstat.min.js",
+        "regression.min.js",
+        "generic_histogram.js",
+        "generic_table.js",
+        "generic_timeseries.js",
+        "generic_trendplot.js"
+      ]
+    }
+  }
+}

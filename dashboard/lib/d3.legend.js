@@ -3,6 +3,9 @@
 // d3.legend.js 
 // (C) 2012 ziggy.jonsson.nyc@gmail.com
 // MIT licence
+if (typeof declareDashboardScript === "function") {
+    declareDashboardScript("d3.legend.js");
+}
 
 (function() {
 d3.legend = function(g) {

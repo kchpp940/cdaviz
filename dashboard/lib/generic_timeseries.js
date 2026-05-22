@@ -1,6 +1,7 @@
 //based off
 //http://bl.ocks.org/mbostock/3883245
 //http://bl.ocks.org/ZJONSSON/3918369
+declareDashboardScript("generic_timeseries.js");
 
 //Define default/general dimensions
 var chartSizing = {'margins': {}, 'width': 0, 'height': 0};
