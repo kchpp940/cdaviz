@@ -8,7 +8,7 @@ chartSizing.margins = {top: 20, right: 80, bottom: 30, left: 50};
 chartSizing.width = 960 - chartSizing.margins.left - chartSizing.margins.right;
 chartSizing.height = 500 - chartSizing.margins.top - chartSizing.margins.bottom;
 
-function renderGenericTimeseries(baseElementIdToRenderInside,dataset,timestampField,dataFields,settings){
+function renderGenericTimeseries(baseElementIdToRenderInside,dataset,timestampField,dataFields,tsFormat,settings){
 
   if(settings.width != null){
     chartSizing.width = settings.width - chartSizing.margins.left - chartSizing.margins.right;
@@ -17,6 +17,39 @@ function renderGenericTimeseries(baseElementIdToRenderInside,dataset,timestampFi
   if(settings.height != null){
     chartSizing.height = settings.height - chartSizing.margins.top - chartSizing.margins.bottom;
   }
+
+  //preprocess the dataset before visualizing
+  var tsFormatToUse = "%Y-%m-%dT%H:%M:%S.%LZ";
+  if(tsFormat != "seconds" && tsFormat != "ms" && tsFormat != ""){
+    tsFormatToUse = tsFormat;
+  }
+  var parseDate = d3.time.format.utc(tsFormatToUse).parse;
+  dataset.forEach(function(d) {
+    //parse the timestamp as needed
+    if(!(d[timestampField] instanceof Date)){
+      switch(tsFormat){
+      case "seconds":
+        d[timestampField] = new Date(+d[timestampField]*1000);
+        break;
+      case "ms":
+        d[timestampField] = new Date(+d[timestampField]);
+        break;
+      default:
+        d[timestampField] = parseDate(d[timestampField]);
+      }
+    }
+    //typecast to # if needed
+    for(var i = 0; i < dataFields.length; i++){
+      if(typeof d[dataFields[i]] !== 'number'){
+          d[dataFields[i]] = +d[dataFields[i]];
+      }
+    }
+  });
+
+  //sort data by date/time in case they don't come pre-sorted
+  dataset.sort(function(a,b) {
+    return a[timestampField] - b[timestampField];
+  });
 
   var color = d3.scale.category20();
   color.domain(dataFields);

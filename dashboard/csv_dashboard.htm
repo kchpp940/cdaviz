@@ -46,7 +46,6 @@ circle {
 }
 </style>
 <script src="lib/common.js" charset="utf-8"></script>
-<script src="lib/data_prep.js" charset="utf-8"></script>
 <script src="//d3js.org/d3.v3.min.js" charset="utf-8"></script>
 <script src="lib/d3.legend.js"></script>
 <script src="//cdn.jsdelivr.net/jstat/1.5.2/jstat.min.js"></script>
@@ -54,7 +53,6 @@ circle {
 <script src="lib/generic_table.js" charset="utf-8"></script>
 <script src="lib/generic_timeseries.js" charset="utf-8"></script>
 <script src="lib/generic_trendplot.js" charset="utf-8"></script>
-<script src="lib/chart_renderer.js" charset="utf-8"></script>
 <script src="lib/regression.min.js"></script>
 </head>
 <body>
@@ -122,182 +120,276 @@ circle {
 <p id="note" style="font-weight: bold; color: red;"></p>
 <div id="whiteboard"></div>
 <script>
-var visualSelector = document.getElementById('visualization-selector');
-visualSelector.addEventListener("change", updateParamList, false);
-var paramSelector = document.getElementById('data-param-selector');
-var tsSelector = document.getElementById('ts-param-selector');
-var note = document.getElementById('note');
-var whiteboard = document.getElementById('whiteboard');
-document.getElementById('render-btn').addEventListener("click", renderVisualization, false);
-var csvData = null;
-var selectedCsv = localStorage.getItem("selectedCsv");
-var tsFormatter = document.getElementById("ts-format-selector");
-tsFormatter.addEventListener("change", updateTsFormat, false);
-var tsFormat = "seconds";
+(function () {
+  var visualSelector = document.getElementById('visualization-selector');
+  var paramSelector = document.getElementById('data-param-selector');
+  var tsSelector = document.getElementById('ts-param-selector');
+  var tsFormatter = document.getElementById('ts-format-selector');
+  var note = document.getElementById('note');
+  var whiteboard = document.getElementById('whiteboard');
+  var binSizeInput = document.getElementById('bin-size');
+  var minBinXInput = document.getElementById('min-bin-x');
+  var maxBinXInput = document.getElementById('max-bin-x');
 
-var settings = {};
-settings.width = null;
-settings.height = null;
-settings.xAxisLabel = "Time";
-settings.yAxisLabel = "Value";
+  var selectedCsv = DashboardState.getSelectedCsv();
+  var fileMeta = DashboardState.getSelectedFileMeta();
+  var storedDashboard = DashboardState.getDashboard(fileMeta || selectedCsv);
 
-function noteUpdater(stats, msg) {
-  if (!note) return;
-  note.innerHTML = msg || '';
-  if (stats && !stats.hasData) {
-    note.style.color = 'red';
-  } else if (stats && stats.invalidCount > 0) {
-    note.style.color = '#B8860B';
-  } else {
-    note.style.color = '#228B22';
-  }
-}
-
-function getCsvData(){
-  if(selectedCsv == null){
-    alert("Selected CSV file not found in cache, dashboard problem. Do you have HTML5 support for local storage?");
-    return;
-  }
-  note.innerHTML = "NOTE: depending on CSV filesize, it may take a while for the data to load and the UI interaction to work properly. You will be notified on load completion.";
-  var dataUrl = getBaseUrl() + "/api/csv/" + selectedCsv;
-  d3.csv(dataUrl, function(error, data) {
-    if (error){
-      alert("Failed to fetch data from selected CSV file on the server. Is network down? Otherwise, server issue.");
-      return console.log(error);
+  var dashboardState = {
+    selectedCsv: selectedCsv,
+    fileMeta: fileMeta,
+    csvData: null,
+    tsFormat: storedDashboard.tsFormat || "seconds",
+    settings: {
+      width: null,
+      height: null,
+      xAxisLabel: "Time",
+      yAxisLabel: "Value"
     }
-    csvData = data;
-    updateParamList();
-    note.innerHTML = "NOTE: CSV data has been fully loaded.";
-  });
-}
+  };
 
-function updateParamList(){
-  resetParamFieldsState();
+  visualSelector.addEventListener("change", updateParamList, false);
+  tsFormatter.addEventListener("change", updateTsFormat, false);
+  document.getElementById('render-btn').addEventListener("click", renderVisualization, false);
 
-  for(var field in csvData[0]){
+  function getCsvData(){
+    if(dashboardState.selectedCsv == null){
+      alert("Selected CSV file not found in cache, dashboard problem. Do you have HTML5 support for local storage?");
+      return;
+    }
+    note.innerHTML = "NOTE: depending on CSV filesize, it may take a while for the data to load and the UI interaction to work properly. You will be notified on load completion.";
+    var dataUrl = getBaseUrl() + "/api/csv/" + dashboardState.selectedCsv;
+    d3.csv(dataUrl, function(error, data) {
+      if (error){
+        alert("Failed to fetch data from selected CSV file on the server. Is network down? Otherwise, server issue.");
+        return console.log(error);
+      }
+      dashboardState.csvData = data;
+      updateParamList();
 
-    /* For now, don't bother with checking which fields are timestamps
-     * and just add all to list, hoping user smart enough to decide on their own.
-     * Can add in regular expression checks later to filter for dates, times,
-     * timestamps, etc.
-     */
+      var availableFields = getCsvFieldNames();
+      var validation = DashboardState.validateDashboardConfig(storedDashboard, availableFields);
+      if (validation.degraded) {
+        storedDashboard = validation.cleaned;
+        persistDashboard(storedDashboard);
+        note.innerHTML = "NOTE: CSV data has been fully loaded. Some saved field selections no longer apply to this file and were cleared.";
+      } else {
+        note.innerHTML = "NOTE: CSV data has been fully loaded.";
+      }
+
+      restoreUIFromState();
+    });
+  }
+
+  function persistDashboard(config) {
+    var meta = dashboardState.fileMeta || dashboardState.selectedCsv;
+    DashboardState.setDashboard(meta, config);
+  }
+
+  function getCsvFieldNames(){
+    if (!dashboardState.csvData || !dashboardState.csvData.length) return [];
+    var fields = [];
+    for (var key in dashboardState.csvData[0]) {
+      if (dashboardState.csvData[0].hasOwnProperty(key)) fields.push(key);
+    }
+    return fields;
+  }
+
+  function updateParamList(){
+    resetParamFieldsState();
+
+    if (!dashboardState.csvData || !dashboardState.csvData.length) return;
+
+    for(var field in dashboardState.csvData[0]){
+
+      /* For now, don't bother with checking which fields are timestamps
+       * and just add all to list, hoping user smart enough to decide on their own.
+       * Can add in regular expression checks later to filter for dates, times,
+       * timestamps, etc.
+       */
+      var opt = document.createElement("option");
+      opt.setAttribute("value",field);
+      var node = document.createTextNode(field);
+      opt.appendChild(node);
+      tsSelector.appendChild(opt);
+
+      /* also don't filter out any timestamp related fields here either
+       */
+      opt = document.createElement("option");
+      opt.setAttribute("value",field);
+      node = document.createTextNode(field);
+      opt.appendChild(node);
+      paramSelector.appendChild(opt);
+    }
+  }
+
+  function resetParamFieldsState(){
+    while (tsSelector.firstChild) tsSelector.removeChild(tsSelector.firstChild);
+    while (paramSelector.firstChild) paramSelector.removeChild(paramSelector.firstChild);
+
+    if(visualSelector.selectedOptions[0].value == "histogram"){
+      paramSelector.removeAttribute("multiple");
+    }else{ //for all other views
+      paramSelector.setAttribute("multiple","multiple");
+    }
+
     var opt = document.createElement("option");
-    opt.setAttribute("value",field);
-    var node = document.createTextNode(field);
+    opt.setAttribute("value","default-opt");
+    var node = document.createTextNode("Which parameter as timestamp?");
     opt.appendChild(node);
     tsSelector.appendChild(opt);
 
-    /* also don't filter out any timestamp related fields here either
-     */
     opt = document.createElement("option");
-    opt.setAttribute("value",field);
-    node = document.createTextNode(field);
+    opt.setAttribute("value","default-opt");
+    node = document.createTextNode("Which parameters?");
     opt.appendChild(node);
     paramSelector.appendChild(opt);
   }
-}
 
-function resetParamFieldsState(){
-  while (tsSelector.firstChild) tsSelector.removeChild(tsSelector.firstChild);
-  while (paramSelector.firstChild) paramSelector.removeChild(paramSelector.firstChild);
+  function restoreUIFromState(){
+    if (!storedDashboard || !storedDashboard.visualization) return;
 
-  if(visualSelector.selectedOptions[0].value == "histogram"){
-    paramSelector.removeAttribute("multiple");
-  }else{ //for all other views
-    paramSelector.setAttribute("multiple","multiple");
-  }
+    var availableFields = getCsvFieldNames();
+    if (availableFields.length === 0) return;
 
-  var opt = document.createElement("option");
-  opt.setAttribute("value","default-opt");
-  var node = document.createTextNode("Which parameter as timestamp?");
-  opt.appendChild(node);
-  tsSelector.appendChild(opt);
-
-  opt = document.createElement("option");
-  opt.setAttribute("value","default-opt");
-  node = document.createTextNode("Which parameters?");
-  opt.appendChild(node);
-  paramSelector.appendChild(opt);
-}
-
-function renderVisualization(){
-
-  clearCanvasForNewVisual();
-
-  note.innerHTML = "NOTE: depending on amount of CSV data, it may take a while for the visualization to render, please be patient.";
-
-  var selectedCsvTsField = null, selectedCsvDataFields = [];
-
-  if(visualSelector.selectedOptions.length == 0){
-    alert("You didn't select a visualization type");
-    return;
-  }
-
-  if(paramSelector.selectedOptions.length == 0){
-    alert("You didn't select data parameter(s) to visualize for");
-    return;
-  }
-
-  for(var i = 0; i < paramSelector.selectedOptions.length; i++){
-    selectedCsvDataFields.push(paramSelector.selectedOptions[i].value);
-  }
-
-  settings.xAxisLabel = "Some Value";
-
-  var cfg = {
-    type: visualSelector.selectedOptions[0].value,
-    target: 'whiteboard',
-    data: csvData,
-    noteFn: noteUpdater,
-    settings: settings
-  };
-
-  if (cfg.type === 'histogram') {
-    cfg.fields = { field: selectedCsvDataFields[0] };
-    var binSize = parseInt(document.getElementById('bin-size').value);
-    var domain = {'min': 0, 'max': 0};
-    domain.min = parseInt(document.getElementById('min-bin-x').value);
-    domain.max = parseInt(document.getElementById('max-bin-x').value);
-    cfg.histogram = { binDomain: domain, binSize: binSize };
-  } else if (cfg.type === 'table') {
-    cfg.fields = { data: selectedCsvDataFields };
-  } else if (cfg.type === 'trendplot') {
-    if(tsSelector.selectedOptions.length == 0){
-      alert("You didn't select a field to use as x-axis for plots");
-      return;
+    if (storedDashboard.visualization) {
+      visualSelector.value = storedDashboard.visualization;
+      updateParamList();
     }
-    cfg.fields = { x: tsSelector.selectedOptions[0].value, y: selectedCsvDataFields };
-  } else {
-    settings.xAxisLabel = "Time";
-    if(tsSelector.selectedOptions.length == 0){
-      alert("You didn't select a timestamp field to use as x-axis for time series");
-      return;
+
+    if (storedDashboard.dataFields && storedDashboard.dataFields.length) {
+      var validDataFields = storedDashboard.dataFields.filter(function(f) {
+        return availableFields.indexOf(f) !== -1;
+      });
+      for (var i = 0; i < paramSelector.options.length; i++) {
+        var opt = paramSelector.options[i];
+        if (opt.value === "default-opt") continue;
+        opt.selected = validDataFields.indexOf(opt.value) !== -1;
+      }
     }
-    cfg.fields = { timestamp: tsSelector.selectedOptions[0].value, data: selectedCsvDataFields };
-    cfg.tsFormat = tsFormat;
+
+    if (storedDashboard.tsField && availableFields.indexOf(storedDashboard.tsField) !== -1) {
+      tsSelector.value = storedDashboard.tsField;
+    }
+
+    if (storedDashboard.tsFormat) {
+      if (storedDashboard.tsFormat === "seconds" || storedDashboard.tsFormat === "ms" || storedDashboard.tsFormat === "custom") {
+        tsFormatter.value = storedDashboard.tsFormat;
+      }
+      dashboardState.tsFormat = storedDashboard.tsFormat;
+    }
+
+    if (storedDashboard.histogram) {
+      if (storedDashboard.histogram.binSize != null) binSizeInput.value = storedDashboard.histogram.binSize;
+      if (storedDashboard.histogram.domain) {
+        if (storedDashboard.histogram.domain.min != null) minBinXInput.value = storedDashboard.histogram.domain.min;
+        if (storedDashboard.histogram.domain.max != null) maxBinXInput.value = storedDashboard.histogram.domain.max;
+      }
+    }
   }
 
-  ChartRenderer.render(cfg);
-}
+  function collectRenderRequest(){
+    if(visualSelector.selectedOptions.length == 0){
+      alert("You didn't select a visualization type");
+      return null;
+    }
 
-function clearCanvasForNewVisual(){
-  //remove existing charts, histogram, etc.
-  while (whiteboard.firstChild) whiteboard.removeChild(whiteboard.firstChild);
-}
+    if(paramSelector.selectedOptions.length == 0){
+      alert("You didn't select data parameter(s) to visualize for");
+      return null;
+    }
 
-function updateTsFormat(){
-  if(tsFormatter.selectedOptions[0].value == "custom"){
-    tsFormat = prompt("Please enter the custom date format (recognized by d3.js), leave empty for default of ISO8601: %Y-%m-%dT%H:%M:%S.%LZ");
-    if(tsFormat == null){
-      tsFormat = "";
-      alert("Warning: you cancelled the operation, please select the desired timestamp format again before proceeding or we'll assume you want default ISO8601: %Y-%m-%dT%H:%M:%S.%LZ");
-    } 
-  }else{
-    tstFormat = tsFormatter.selectedOptions[0].value;
+    var selectedCsvDataFields = [];
+    for(var i = 0; i < paramSelector.selectedOptions.length; i++){
+      selectedCsvDataFields.push(paramSelector.selectedOptions[i].value);
+    }
+
+    var request = {
+      visualization: visualSelector.selectedOptions[0].value,
+      dataFields: selectedCsvDataFields,
+      tsField: tsSelector.selectedOptions.length > 0 ? tsSelector.selectedOptions[0].value : null,
+      tsFormat: dashboardState.tsFormat,
+      histogram: {
+        binSize: parseInt(binSizeInput.value, 10),
+        domain: {
+          min: parseInt(minBinXInput.value, 10),
+          max: parseInt(maxBinXInput.value, 10)
+        }
+      }
+    };
+
+    return request;
   }
-}
 
-getCsvData();
+  function renderVisualization(){
+
+    clearCanvasForNewVisual();
+
+    note.innerHTML = "NOTE: depending on amount of CSV data, it may take a while for the visualization to render, please be patient.";
+
+    var request = collectRenderRequest();
+    if (!request) return;
+
+    DashboardState.setDashboard(dashboardState.fileMeta || dashboardState.selectedCsv, request);
+
+    var settings = dashboardState.settings;
+    settings.xAxisLabel = "Some Value";
+
+    switch(request.visualization){
+      case "histogram":
+        //we only visualize one parameter for histograms, so preprocess data then render
+        var histogramData = [];
+        for(var i = 0; i < dashboardState.csvData.length; i++){
+          histogramData.push(dashboardState.csvData[i][request.dataFields[0]])
+        }
+        renderGenericHistogram("whiteboard",histogramData,request.histogram.domain,request.histogram.binSize);
+        note.innerHTML = "";
+        break;
+      case "table":
+        renderGenericTable("whiteboard",dashboardState.csvData,request.dataFields);
+        note.innerHTML = "";
+        break;
+      case "trendplot":
+        if(!request.tsField){
+          alert("You didn't select a field to use as x-axis for plots");
+          return;
+        }else{
+          renderGenericTrendplot("whiteboard",dashboardState.csvData,request.tsField,request.dataFields,settings);
+          note.innerHTML = "";
+        }
+        break;
+      case "timeseries":
+      default:
+        settings.xAxisLabel = "Time";
+        if(!request.tsField){
+          alert("You didn't select a timestamp field to use as x-axis for time series");
+          return;
+        }else{
+          renderGenericTimeseries("whiteboard",dashboardState.csvData,request.tsField,request.dataFields,request.tsFormat,settings);
+          note.innerHTML = "";
+        }
+    }
+  }
+
+  function clearCanvasForNewVisual(){
+    //remove existing charts, histogram, etc.
+    while (whiteboard.firstChild) whiteboard.removeChild(whiteboard.firstChild);
+  }
+
+  function updateTsFormat(){
+    if(tsFormatter.selectedOptions[0].value == "custom"){
+      dashboardState.tsFormat = prompt("Please enter the custom date format (recognized by d3.js), leave empty for default of ISO8601: %Y-%m-%dT%H:%M:%S.%LZ");
+      if(dashboardState.tsFormat == null){
+        dashboardState.tsFormat = "";
+        alert("Warning: you cancelled the operation, please select the desired timestamp format again before proceeding or we'll assume you want default ISO8601: %Y-%m-%dT%H:%M:%S.%LZ");
+      }
+    }else{
+      dashboardState.tsFormat = tsFormatter.selectedOptions[0].value;
+    }
+  }
+
+  getCsvData();
+})();
 </script>
 </body>
 </html>

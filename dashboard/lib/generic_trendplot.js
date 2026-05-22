@@ -10,7 +10,7 @@ chartSizing.margins = {top: 20, right: 80, bottom: 30, left: 50};
 chartSizing.width = 960 - chartSizing.margins.left - chartSizing.margins.right;
 chartSizing.height = 500 - chartSizing.margins.top - chartSizing.margins.bottom;
 
-function renderGenericTrendplot(baseElementIdToRenderInside,dataset,xField,yField,settings,pts){
+function renderGenericTrendplot(baseElementIdToRenderInside,dataset,xField,yField,settings){
 
   if(settings.width != null){
     chartSizing.width = settings.width - chartSizing.margins.left - chartSizing.margins.right;
@@ -19,6 +19,31 @@ function renderGenericTrendplot(baseElementIdToRenderInside,dataset,xField,yFiel
   if(settings.height != null){
     chartSizing.height = settings.height - chartSizing.margins.top - chartSizing.margins.bottom;
   }
+
+  //preprocess the dataset before visualizing
+  var pts = [];
+  dataset.forEach(function(d) {
+    //typecast to # if needed
+    /*
+    for(field in d){
+      if(typeof d[field] !== 'number'){
+        d[field] = +d[field];
+      }
+    }
+    */
+    if(typeof d[xField] !== 'number'){
+      d[xField] = +d[xField];
+    }
+    if(typeof d[yField] !== 'number'){
+      d[yField] = +d[yField];
+    }
+    pts.push([parseFloat(d[xField]), parseFloat(d[yField])]);
+  });
+
+  //sort data by x-axis in case they don't come pre-sorted
+  dataset.sort(function(a,b) {
+    return a[xField] - b[xField];
+  });
 
   //do trend analysis
   var linReg = regression('linear', pts);

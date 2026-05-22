@@ -6,15 +6,23 @@ histogramSizing.margins = {top: 50, right: 50, bottom: 50, left: 50};
 histogramSizing.width = 960 - histogramSizing.margins.left - histogramSizing.margins.right;
 histogramSizing.height = 500 - histogramSizing.margins.top - histogramSizing.margins.bottom;
 
-function renderGenericHistogram(baseElementIdToRenderInside,numbers,binDomain,binSize){
+function renderGenericHistogram(baseElementIdToRenderInside,dataset,binDomain,binSize){
+
+  //preprocess the dataset before visualizing
+  dataset.forEach(function(d) {
+    //typecast to # if needed
+    if(typeof d !== 'number'){
+        d = +d;
+    }
+  });
 
   var x = d3.scale.linear().domain([binDomain.min, binDomain.max]).range([0, histogramSizing.width]);
 
-  var n = numbers.length;
-  var data = d3.layout.histogram().bins(x.ticks(binSize))(numbers);
+  var n = dataset.length;
+  var data = d3.layout.histogram().bins(x.ticks(binSize))(dataset);
 
   //Calculate cdf
-  var jstat = this.jStat(numbers);
+  var jstat = this.jStat(dataset);
   for(var i = 0; i < data.length; i++){
     data[i]['cum'] = jstat.normal(jstat.mean(), jstat.stdev()).cdf(data[i].x);
   }

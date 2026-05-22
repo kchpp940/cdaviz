@@ -72,11 +72,35 @@ app.get('/api/csv', function (req, res) {
     var fs = require('fs');
     var csvFiles = [];
     fs.readdir('public/uploads/', function(err, items) {
-        for(var i = 0; i < items.length; i++) {
-          csvFiles.push({'filename': items[i]});
-          //if(argv.verbose) console.log(items[i]);
+        if (err) {
+            res.send(JSON.stringify([]));
+            return;
         }
-      res.send(JSON.stringify(csvFiles));
+        var remaining = items.length;
+        if (remaining === 0) {
+            res.send(JSON.stringify([]));
+            return;
+        }
+        for(var i = 0; i < items.length; i++) {
+          (function(idx) {
+            var filepath = 'public/uploads/' + items[idx];
+            fs.stat(filepath, function(statErr, stats) {
+              if (statErr) {
+                csvFiles.push({'filename': items[idx], 'size': 0, 'mtime': 0});
+              } else {
+                csvFiles.push({
+                  'filename': items[idx],
+                  'size': stats.size,
+                  'mtime': stats.mtime.getTime()
+                });
+              }
+              remaining--;
+              if (remaining === 0) {
+                res.send(JSON.stringify(csvFiles));
+              }
+            });
+          })(i);
+        }
     });
 });
 
