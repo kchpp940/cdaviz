@@ -57,12 +57,22 @@ function renderGenericTrendplot(baseElementIdToRenderInside,dataset,xField,yFiel
   var expoRegEq = "Exp: y = " + expoReg.equation[0].toFixed(4) + "e^(" + expoReg.equation[1].toFixed(4) + "x), r2 = " + expoReg.r2.toFixed(3);
   var powRegEq = "Pow: y = " + powReg.equation[0].toFixed(4) + "x^" + powReg.equation[1].toFixed(2) + ", r2 = " + powReg.r2.toFixed(3);
   var logRegEq = "Log: y = " + logReg.string + ", r2 = " + logReg.r2.toFixed(3);
-  var allEqs = "Trends: " + linRegEq + "; " + polyRegEq + "; " + expoRegEq + "; " + powRegEq + "; " + logRegEq;
+  var eqMap = {
+    linear: linRegEq,
+    polynomial: polyRegEq,
+    exponential: expoRegEq,
+    power: powRegEq,
+    logarithmic: logRegEq
+  };
 
   //build visualization
   var color = d3.scale.category20();
-  var coloredLines = ["linear", "polynomial", "exponential", "power", "logarithmic"];
-  color.domain(coloredLines);
+  var allRegressionTypes = ["linear", "polynomial", "exponential", "power", "logarithmic"];
+  var selectedType = (settings && settings.trendRegressionType) || "all";
+  var regressionTypesToPlot = (selectedType === "all" || allRegressionTypes.indexOf(selectedType) === -1)
+    ? allRegressionTypes
+    : [selectedType];
+  color.domain(regressionTypesToPlot);
   var regressionLinesToPlot = color.domain().map(function(name) {
     return {
       name: name,
@@ -198,6 +208,9 @@ function renderGenericTrendplot(baseElementIdToRenderInside,dataset,xField,yFiel
       .attr("transform","translate(20,0)")
       .style("font-size","8px")
       .append("text")
-      .text(function() { return allEqs; });
+      .text(function() {
+        var selectedEqs = regressionTypesToPlot.map(function(t){ return eqMap[t]; });
+        return "Trends: " + selectedEqs.join("; ");
+      });
   
 }

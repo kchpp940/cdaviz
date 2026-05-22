@@ -44,201 +44,6 @@
 circle {
     fill: steelblue;
 }
-
-.profile-panel {
-  position: fixed;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  width: 320px;
-  background: #f5f5f5;
-  border-left: 1px solid #ddd;
-  overflow-y: auto;
-  padding: 10px;
-  z-index: 100;
-  font-family: sans-serif;
-  font-size: 12px;
-}
-
-.profile-panel h3 {
-  margin: 0 0 10px 0;
-  padding: 5px;
-  background: #98AFC7;
-  color: white;
-  border-radius: 3px;
-}
-
-.profile-toggle {
-  position: fixed;
-  right: 340px;
-  top: 10px;
-  z-index: 101;
-  padding: 5px 10px;
-  background: #98AFC7;
-  color: white;
-  border: none;
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.profile-toggle:hover {
-  background: #7a93b8;
-}
-
-.main-content {
-  margin-right: 340px;
-}
-
-.field-card {
-  background: white;
-  border: 1px solid #e0e0e0;
-  border-radius: 4px;
-  margin-bottom: 8px;
-  padding: 8px;
-}
-
-.field-card:hover {
-  border-color: #98AFC7;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-}
-
-.field-name {
-  font-weight: bold;
-  color: #333;
-  margin-bottom: 4px;
-  word-break: break-all;
-}
-
-.field-type-badge {
-  display: inline-block;
-  padding: 2px 6px;
-  border-radius: 3px;
-  font-size: 10px;
-  font-weight: bold;
-  margin-left: 5px;
-}
-
-.type-numeric {
-  background: #e3f2fd;
-  color: #1565c0;
-}
-
-.type-date {
-  background: #fce4ec;
-  color: #c2185b;
-}
-
-.type-string {
-  background: #e8f5e9;
-  color: #2e7d32;
-}
-
-.type-boolean {
-  background: #fff3e0;
-  color: #ef6c00;
-}
-
-.type-unknown {
-  background: #f5f5f5;
-  color: #666;
-}
-
-.field-stats {
-  font-size: 11px;
-  color: #666;
-  margin-top: 4px;
-}
-
-.field-stats div {
-  margin: 2px 0;
-}
-
-.field-samples {
-  margin-top: 4px;
-  font-size: 10px;
-  color: #888;
-}
-
-.field-samples code {
-  background: #f5f5f5;
-  padding: 1px 4px;
-  border-radius: 2px;
-  font-size: 10px;
-}
-
-.recommendation {
-  margin-top: 6px;
-  padding: 4px 6px;
-  background: #fff9e6;
-  border-left: 3px solid #ffc107;
-  font-size: 11px;
-  color: #795200;
-  border-radius: 2px;
-}
-
-.recommendation.good {
-  background: #e8f5e9;
-  border-left-color: #4caf50;
-  color: #2e7d32;
-}
-
-.recommendation.warn {
-  background: #fff3e0;
-  border-left-color: #ff9800;
-  color: #e65100;
-}
-
-.recommendation.bad {
-  background: #ffebee;
-  border-left-color: #f44336;
-  color: #c62828;
-}
-
-.missing-bar {
-  display: inline-block;
-  width: 60px;
-  height: 8px;
-  background: #e0e0e0;
-  border-radius: 4px;
-  overflow: hidden;
-  vertical-align: middle;
-  margin: 0 4px;
-}
-
-.missing-bar-fill {
-  height: 100%;
-  background: #f44336;
-}
-
-.missing-bar-fill.low {
-  background: #4caf50;
-}
-
-.missing-bar-fill.medium {
-  background: #ff9800;
-}
-
-.field-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.profile-summary {
-  background: #e3f2fd;
-  padding: 8px;
-  border-radius: 4px;
-  margin-bottom: 10px;
-  font-size: 11px;
-}
-
-.profile-summary div {
-  margin: 2px 0;
-}
-
-.hidden {
-  display: none !important;
-}
 </style>
 <script src="lib/common.js" charset="utf-8"></script>
 <script src="//d3js.org/d3.v3.min.js" charset="utf-8"></script>
@@ -249,10 +54,9 @@ circle {
 <script src="lib/generic_timeseries.js" charset="utf-8"></script>
 <script src="lib/generic_trendplot.js" charset="utf-8"></script>
 <script src="lib/regression.min.js"></script>
-<script src="lib/profile.js" charset="utf-8"></script>
+<script src="lib/config_manager.js" charset="utf-8"></script>
 </head>
 <body>
-<div class="main-content">
 <div class="header">
   <div class="table">
     <div class="row">
@@ -273,6 +77,31 @@ circle {
         <input id="bin-size" type="text" size="3" value="10"></input>
     	</div>&nbsp;&nbsp;&nbsp;
   	</div>
+    <div class="row">
+      <div class="left">
+        <span class="menu-labels">Trend plot parameters:
+        </span>
+      </div>&nbsp;&nbsp;&nbsp;
+      <div class="middle">
+        <span>Regression type: &nbsp;</span>
+        <select id="trend-regression-selector">
+          <option value="all" selected>all</option>
+          <option value="linear">linear</option>
+          <option value="polynomial">polynomial</option>
+          <option value="exponential">exponential</option>
+          <option value="power">power</option>
+          <option value="logarithmic">logarithmic</option>
+        </select>
+      </div>&nbsp;&nbsp;&nbsp;
+      <div class="middle">
+        <span>Chart width (px): &nbsp;</span>
+        <input id="chart-width" type="text" size="6" value="960"></input>
+      </div>&nbsp;&nbsp;&nbsp;
+      <div class="right">
+        <span>Chart height (px): &nbsp;</span>
+        <input id="chart-height" type="text" size="6" value="500"></input>
+      </div>&nbsp;&nbsp;&nbsp;
+    </div>
     <br/>
   </div>
   <div class="table">
@@ -313,35 +142,49 @@ circle {
     	</div>
   	</div>
   </div>
+  <div class="table">
+    <div class="row">
+      <div class="left">
+        <span class="menu-labels">Named configs:
+        </span>
+      </div>&nbsp;&nbsp;&nbsp;
+      <div class="middle">
+        <span>Name: &nbsp;</span>
+        <input id="config-name" type="text" size="25" placeholder="e.g. default-trend"></input>
+      </div>&nbsp;&nbsp;&nbsp;
+      <div class="middle">
+        <input id="save-config-btn" type="button" value="Save config"></input>
+      </div>&nbsp;&nbsp;&nbsp;
+      <div class="middle">
+        <span>Load: &nbsp;</span>
+        <select id="config-selector">
+          <option value="">(no saved configs)</option>
+        </select>
+      </div>&nbsp;&nbsp;&nbsp;
+      <div class="middle">
+        <input id="load-config-btn" type="button" value="Load selected"></input>
+      </div>&nbsp;&nbsp;&nbsp;
+      <div class="right">
+        <input id="delete-config-btn" type="button" value="Delete selected"></input>
+      </div>&nbsp;&nbsp;&nbsp;
+    </div>
+    <br/>
+  </div>
 </div>
 <p id="note" style="font-weight: bold; color: red;"></p>
 <div id="whiteboard"></div>
-</div>
-<button id="profile-toggle" class="profile-toggle" title="Toggle field profile panel">📊 Field Profile</button>
-<div id="profile-panel" class="profile-panel">
-  <h3>Field Profile</h3>
-  <div id="profile-content">
-    <div style="color: #999; text-align: center; padding: 20px;">
-      Loading file profile...
-    </div>
-  </div>
-</div>
 <script>
 var visualSelector = document.getElementById('visualization-selector');
 visualSelector.addEventListener("change", updateParamList, false);
-visualSelector.addEventListener("change", function() {
-  var vizType = visualSelector.selectedOptions[0] ? visualSelector.selectedOptions[0].value : 'default-opt';
-  CsvProfile.updateRecommendations(vizType);
-  CsvProfile.updateSelectorsHighlight(paramSelector, tsSelector, vizType);
-}, false);
 var paramSelector = document.getElementById('data-param-selector');
 var tsSelector = document.getElementById('ts-param-selector');
+var trendRegressionSelector = document.getElementById('trend-regression-selector');
 var note = document.getElementById('note');
 var whiteboard = document.getElementById('whiteboard');
 document.getElementById('render-btn').addEventListener("click", renderVisualization, false);
 var csvData = null;
 var selectedCsv = localStorage.getItem("selectedCsv");
-var tsFormatter = document.getElementById('ts-format-selector');
+var tsFormatter = document.getElementById("ts-format-selector");
 tsFormatter.addEventListener("change", updateTsFormat, false);
 var tsFormat = "seconds";
 
@@ -351,23 +194,134 @@ settings.height = null;
 settings.xAxisLabel = "Time";
 settings.yAxisLabel = "Value";
 
-var profilePanel = document.getElementById('profile-panel');
-var profileContent = document.getElementById('profile-content');
-var profileToggle = document.getElementById('profile-toggle');
-var profileVisible = true;
-
-profileToggle.addEventListener('click', function() {
-  profileVisible = !profileVisible;
-  if(profileVisible) {
-    profilePanel.classList.remove('hidden');
-    profileToggle.style.right = '340px';
-    document.querySelector('.main-content').style.marginRight = '340px';
-  } else {
-    profilePanel.classList.add('hidden');
-    profileToggle.style.right = '10px';
-    document.querySelector('.main-content').style.marginRight = '0';
-  }
+ConfigManager.init({
+  getSelectedCsv: function() { return selectedCsv; },
+  getCsvData: function() { return csvData; },
+  getVisualizationType: function() {
+    return (visualSelector.selectedOptions && visualSelector.selectedOptions[0])
+      ? visualSelector.selectedOptions[0].value : null;
+  },
+  getDataFields: function() {
+    var fields = [];
+    for (var i = 0; i < paramSelector.selectedOptions.length; i++) {
+      fields.push(paramSelector.selectedOptions[i].value);
+    }
+    return fields;
+  },
+  getTsField: function() {
+    return (tsSelector.selectedOptions && tsSelector.selectedOptions[0])
+      ? tsSelector.selectedOptions[0].value : null;
+  },
+  getTsFormat: function() { return tsFormat; },
+  getTsFormatSelectorValue: function() { return tsFormatter.selectedOptions[0].value; },
+  getHistogram: function() {
+    return {
+      minBinX: document.getElementById('min-bin-x').value,
+      maxBinX: document.getElementById('max-bin-x').value,
+      binSize: document.getElementById('bin-size').value
+    };
+  },
+  getTrendRegressionType: function() { return trendRegressionSelector.selectedOptions[0].value; },
+  getChartSize: function() {
+    return {
+      width: document.getElementById('chart-width').value,
+      height: document.getElementById('chart-height').value
+    };
+  },
+  setVisualizationType: function(v) {
+    for (var i = 0; i < visualSelector.options.length; i++) {
+      visualSelector.options[i].selected = (visualSelector.options[i].value === v);
+    }
+  },
+  setDataFields: function(fields) {
+    for (var i = 0; i < paramSelector.options.length; i++) {
+      paramSelector.options[i].selected = (fields.indexOf(paramSelector.options[i].value) !== -1);
+    }
+  },
+  setTsField: function(v) {
+    for (var i = 0; i < tsSelector.options.length; i++) {
+      tsSelector.options[i].selected = (tsSelector.options[i].value === v);
+    }
+  },
+  setTsFormatSelectorValue: function(v) {
+    for (var i = 0; i < tsFormatter.options.length; i++) {
+      tsFormatter.options[i].selected = (tsFormatter.options[i].value === v);
+    }
+  },
+  setTsFormat: function(v) { tsFormat = v; },
+  setHistogram: function(h) {
+    document.getElementById('min-bin-x').value = h.minBinX;
+    document.getElementById('max-bin-x').value = h.maxBinX;
+    document.getElementById('bin-size').value = h.binSize;
+  },
+  setTrendRegressionType: function(v) {
+    for (var i = 0; i < trendRegressionSelector.options.length; i++) {
+      trendRegressionSelector.options[i].selected = (trendRegressionSelector.options[i].value === v);
+    }
+  },
+  setChartSize: function(s) {
+    document.getElementById('chart-width').value = s.width;
+    document.getElementById('chart-height').value = s.height;
+  },
+  resetParamFields: function() { resetParamFieldsState(); },
+  populateParamSelectors: function() { populateParamSelectorsFromCsv(); }
 });
+
+function populateParamSelectorsFromCsv(){
+  if (!csvData || !csvData[0]) return;
+  for(var field in csvData[0]){
+    var opt = document.createElement("option");
+    opt.setAttribute("value", field);
+    var node = document.createTextNode(field);
+    opt.appendChild(node);
+    tsSelector.appendChild(opt);
+
+    opt = document.createElement("option");
+    opt.setAttribute("value", field);
+    node = document.createTextNode(field);
+    opt.appendChild(node);
+    paramSelector.appendChild(opt);
+  }
+}
+
+function saveNamedConfig(){
+  var name = document.getElementById('config-name').value;
+  var r = ConfigManager.save(name);
+  if (!r.ok) {
+    alert(r.error);
+    return;
+  }
+  note.innerHTML = "Config '" + name + "' saved.";
+}
+
+function loadNamedConfig(){
+  var name = document.getElementById('config-selector').value;
+  var r = ConfigManager.load(name);
+  if (!r.ok) {
+    alert(r.error);
+    return;
+  }
+  if (r.issues && r.issues.length) {
+    note.innerHTML = "Config '" + name + "' loaded with warnings: " + r.issues.join("; ") + ". Review before rendering.";
+  } else {
+    note.innerHTML = "Config '" + name + "' loaded. Click 'Render visualization' to apply.";
+  }
+}
+
+function deleteNamedConfig(){
+  var name = document.getElementById('config-selector').value;
+  if (!confirm("Delete config '" + name + "'?")) return;
+  var r = ConfigManager.remove(name);
+  if (!r.ok) {
+    alert(r.error);
+    return;
+  }
+  note.innerHTML = "Config '" + name + "' deleted.";
+}
+
+document.getElementById('save-config-btn').addEventListener("click", saveNamedConfig, false);
+document.getElementById('load-config-btn').addEventListener("click", loadNamedConfig, false);
+document.getElementById('delete-config-btn').addEventListener("click", deleteNamedConfig, false);
 
 function getCsvData(){
   if(selectedCsv == null){
@@ -383,17 +337,8 @@ function getCsvData(){
     }
     csvData = data;
     updateParamList();
+    ConfigManager.refreshSelector();
     note.innerHTML = "NOTE: CSV data has been fully loaded.";
-  });
-  CsvProfile.loadProfile(selectedCsv, function(err, profile) {
-    if(err) {
-      profileContent.innerHTML = '<div style="color: #f44336; padding: 10px;">Failed to load field profile</div>';
-      return;
-    }
-    CsvProfile.renderProfile(profileContent, profile);
-    var vizType = visualSelector.selectedOptions[0] ? visualSelector.selectedOptions[0].value : 'default-opt';
-    CsvProfile.updateRecommendations(vizType);
-    CsvProfile.updateSelectorsHighlight(paramSelector, tsSelector, vizType);
   });
 }
 
@@ -421,8 +366,6 @@ function updateParamList(){
     opt.appendChild(node);
     paramSelector.appendChild(opt);
   }
-  var vizType = visualSelector.selectedOptions[0] ? visualSelector.selectedOptions[0].value : 'default-opt';
-  CsvProfile.updateSelectorsHighlight(paramSelector, tsSelector, vizType);
 }
 
 function resetParamFieldsState(){
@@ -470,15 +413,10 @@ function renderVisualization(){
     selectedCsvDataFields.push(paramSelector.selectedOptions[i].value);
   }
 
-  var vizType = visualSelector.selectedOptions[0].value;
-  var warnings = CsvProfile.checkRenderWarnings(selectedCsvDataFields, vizType);
-
-  if(warnings.length > 0) {
-    if(!confirm('Warning:\n\n' + warnings.join('\n') + '\n\nContinue anyway?')) {
-      note.innerHTML = "";
-      return;
-    }
-  }
+  var chartWidthRaw = document.getElementById('chart-width').value;
+  var chartHeightRaw = document.getElementById('chart-height').value;
+  settings.width = (chartWidthRaw != null && chartWidthRaw !== "") ? parseInt(chartWidthRaw, 10) : null;
+  settings.height = (chartHeightRaw != null && chartHeightRaw !== "") ? parseInt(chartHeightRaw, 10) : null;
 
   settings.xAxisLabel = "Some Value";
 
@@ -493,7 +431,7 @@ function renderVisualization(){
       var domain = {'min': 0, 'max': 0};
       domain.min = parseInt(document.getElementById('min-bin-x').value);
       domain.max = parseInt(document.getElementById('max-bin-x').value);
-      renderGenericHistogram("whiteboard",histogramData,domain,binSize);
+      renderGenericHistogram("whiteboard",histogramData,domain,binSize,settings);
       note.innerHTML = "";
       break;
     case "table":
@@ -505,6 +443,7 @@ function renderVisualization(){
         alert("You didn't select a field to use as x-axis for plots");
         return;
       }else{
+        settings.trendRegressionType = trendRegressionSelector.selectedOptions[0].value;
         renderGenericTrendplot("whiteboard",csvData,tsSelector.selectedOptions[0].value,selectedCsvDataFields,settings);
         note.innerHTML = "";
       }

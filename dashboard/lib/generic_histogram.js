@@ -6,7 +6,15 @@ histogramSizing.margins = {top: 50, right: 50, bottom: 50, left: 50};
 histogramSizing.width = 960 - histogramSizing.margins.left - histogramSizing.margins.right;
 histogramSizing.height = 500 - histogramSizing.margins.top - histogramSizing.margins.bottom;
 
-function renderGenericHistogram(baseElementIdToRenderInside,dataset,binDomain,binSize){
+function renderGenericHistogram(baseElementIdToRenderInside,dataset,binDomain,binSize,settings){
+
+  if(settings && settings.width != null){
+    histogramSizing.width = settings.width - histogramSizing.margins.left - histogramSizing.margins.right;
+  }
+
+  if(settings && settings.height != null){
+    histogramSizing.height = settings.height - histogramSizing.margins.top - histogramSizing.margins.bottom;
+  }
 
   //preprocess the dataset before visualizing
   dataset.forEach(function(d) {

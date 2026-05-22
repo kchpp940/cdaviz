@@ -92,22 +92,9 @@ function createCsvList(csvs){
   for(var i = 0; i < csvs.length; i++){
     var opt = document.createElement("option");
     opt.setAttribute("value",csvs[i].filename);
-    var info = [];
-    if(csvs[i].rowCount !== null) info.push(csvs[i].rowCount + ' rows');
-    if(csvs[i].columnCount !== null) info.push(csvs[i].columnCount + ' cols');
-    if(csvs[i].size) info.push(formatSize(csvs[i].size));
-    var label = csvs[i].filename + (info.length > 0 ? ' [' + info.join(', ') + ']' : '');
-    opt.innerHTML = label;
-    opt.title = 'Rows: ' + (csvs[i].rowCount || '?') + ', Columns: ' + (csvs[i].columnCount || '?') + ', Size: ' + formatSize(csvs[i].size || 0);
+    opt.innerHTML = csvs[i].filename;
     csvSelector.appendChild(opt);
   }
-}
-
-function formatSize(bytes) {
-  if(!bytes) return '0 B';
-  if(bytes < 1024) return bytes + ' B';
-  if(bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 }
 
 function trackSelection(evt){

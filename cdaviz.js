@@ -5,8 +5,6 @@ var path = require('path');
 var os = require('os');
 var dns = require('dns');
 
-var profile = require('./lib/profile');
-
 //express.js related stuff for web/API server
 var express = require('express');
 var serveStatic = require('serve-static');
@@ -38,9 +36,6 @@ app.use(bodyParser.json()); // for parsing application/json
 
 //serve client side dashboard pages that make AJAX calls to this server
 app.use('/dashboard', express.static(__dirname + '/dashboard'));
-
-//serve shared lib files
-app.use('/lib', express.static(__dirname + '/lib'));
 
 //homepage & other files
 app.use(serveStatic('dashboard', {'index': ['index.html', 'index.htm', 'default.html', 'default.htm'], 'dotfiles': 'ignore'}));
@@ -74,19 +69,14 @@ var upload = multer({ storage: storage, fileFilter: fileFilterFnc });
 var upload = multer({ storage: storage });
 
 app.get('/api/csv', function (req, res) {
-    profile.getAllFilesInfo().then(function(files) {
-        res.send(JSON.stringify(files));
-    }).catch(function(err) {
-        res.status(500).send(JSON.stringify({error: err.message}));
-    });
-});
-
-app.get('/api/csv/:filename/profile', function (req, res) {
-    profile.getProfile(req.params.filename).then(function(result) {
-        res.send(JSON.stringify(result));
-    }).catch(function(err) {
-        console.log("Problem generating profile: %s\n", err.message);
-        res.status(500).send(JSON.stringify({ error: err.message }));
+    var fs = require('fs');
+    var csvFiles = [];
+    fs.readdir('public/uploads/', function(err, items) {
+        for(var i = 0; i < items.length; i++) {
+          csvFiles.push({'filename': items[i]});
+          //if(argv.verbose) console.log(items[i]);
+        }
+      res.send(JSON.stringify(csvFiles));
     });
 });
 
@@ -100,7 +90,6 @@ app.post('/api/csv', upload.single('csvfile'), function (req, res) {
      * upon upload completion to see the new CSV file in the list for selection
      * since we're doing a form POST and not an AJAX call here
      */
-    profile.invalidateAllCache();
     res.redirect('/dashboard/index.htm');
 });
 
@@ -145,7 +134,6 @@ app.get('/api/csv/:filename', function (req, res) {
 app.delete('/api/csv/:filename', function (req, res) {
     var fs = require('fs');
     fs.unlinkSync("public/uploads/"+req.params.filename);
-    profile.invalidateCache(req.params.filename);
     res.send("[]");
     /* up to the browser client / dashboard to do the refresh to show
      * updated list of CSV files after deletion
