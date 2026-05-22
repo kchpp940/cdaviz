@@ -54,7 +54,6 @@ circle {
 <script src="lib/generic_timeseries.js" charset="utf-8"></script>
 <script src="lib/generic_trendplot.js" charset="utf-8"></script>
 <script src="lib/regression.min.js"></script>
-<script src="lib/config_manager.js" charset="utf-8"></script>
 </head>
 <body>
 <div class="header">
@@ -77,31 +76,6 @@ circle {
         <input id="bin-size" type="text" size="3" value="10"></input>
     	</div>&nbsp;&nbsp;&nbsp;
   	</div>
-    <div class="row">
-      <div class="left">
-        <span class="menu-labels">Trend plot parameters:
-        </span>
-      </div>&nbsp;&nbsp;&nbsp;
-      <div class="middle">
-        <span>Regression type: &nbsp;</span>
-        <select id="trend-regression-selector">
-          <option value="all" selected>all</option>
-          <option value="linear">linear</option>
-          <option value="polynomial">polynomial</option>
-          <option value="exponential">exponential</option>
-          <option value="power">power</option>
-          <option value="logarithmic">logarithmic</option>
-        </select>
-      </div>&nbsp;&nbsp;&nbsp;
-      <div class="middle">
-        <span>Chart width (px): &nbsp;</span>
-        <input id="chart-width" type="text" size="6" value="960"></input>
-      </div>&nbsp;&nbsp;&nbsp;
-      <div class="right">
-        <span>Chart height (px): &nbsp;</span>
-        <input id="chart-height" type="text" size="6" value="500"></input>
-      </div>&nbsp;&nbsp;&nbsp;
-    </div>
     <br/>
   </div>
   <div class="table">
@@ -142,34 +116,6 @@ circle {
     	</div>
   	</div>
   </div>
-  <div class="table">
-    <div class="row">
-      <div class="left">
-        <span class="menu-labels">Named configs:
-        </span>
-      </div>&nbsp;&nbsp;&nbsp;
-      <div class="middle">
-        <span>Name: &nbsp;</span>
-        <input id="config-name" type="text" size="25" placeholder="e.g. default-trend"></input>
-      </div>&nbsp;&nbsp;&nbsp;
-      <div class="middle">
-        <input id="save-config-btn" type="button" value="Save config"></input>
-      </div>&nbsp;&nbsp;&nbsp;
-      <div class="middle">
-        <span>Load: &nbsp;</span>
-        <select id="config-selector">
-          <option value="">(no saved configs)</option>
-        </select>
-      </div>&nbsp;&nbsp;&nbsp;
-      <div class="middle">
-        <input id="load-config-btn" type="button" value="Load selected"></input>
-      </div>&nbsp;&nbsp;&nbsp;
-      <div class="right">
-        <input id="delete-config-btn" type="button" value="Delete selected"></input>
-      </div>&nbsp;&nbsp;&nbsp;
-    </div>
-    <br/>
-  </div>
 </div>
 <p id="note" style="font-weight: bold; color: red;"></p>
 <div id="whiteboard"></div>
@@ -178,7 +124,6 @@ var visualSelector = document.getElementById('visualization-selector');
 visualSelector.addEventListener("change", updateParamList, false);
 var paramSelector = document.getElementById('data-param-selector');
 var tsSelector = document.getElementById('ts-param-selector');
-var trendRegressionSelector = document.getElementById('trend-regression-selector');
 var note = document.getElementById('note');
 var whiteboard = document.getElementById('whiteboard');
 document.getElementById('render-btn').addEventListener("click", renderVisualization, false);
@@ -188,140 +133,13 @@ var tsFormatter = document.getElementById("ts-format-selector");
 tsFormatter.addEventListener("change", updateTsFormat, false);
 var tsFormat = "seconds";
 
+var tableController = null;
+
 var settings = {};
 settings.width = null;
 settings.height = null;
 settings.xAxisLabel = "Time";
 settings.yAxisLabel = "Value";
-
-ConfigManager.init({
-  getSelectedCsv: function() { return selectedCsv; },
-  getCsvData: function() { return csvData; },
-  getVisualizationType: function() {
-    return (visualSelector.selectedOptions && visualSelector.selectedOptions[0])
-      ? visualSelector.selectedOptions[0].value : null;
-  },
-  getDataFields: function() {
-    var fields = [];
-    for (var i = 0; i < paramSelector.selectedOptions.length; i++) {
-      fields.push(paramSelector.selectedOptions[i].value);
-    }
-    return fields;
-  },
-  getTsField: function() {
-    return (tsSelector.selectedOptions && tsSelector.selectedOptions[0])
-      ? tsSelector.selectedOptions[0].value : null;
-  },
-  getTsFormat: function() { return tsFormat; },
-  getTsFormatSelectorValue: function() { return tsFormatter.selectedOptions[0].value; },
-  getHistogram: function() {
-    return {
-      minBinX: document.getElementById('min-bin-x').value,
-      maxBinX: document.getElementById('max-bin-x').value,
-      binSize: document.getElementById('bin-size').value
-    };
-  },
-  getTrendRegressionType: function() { return trendRegressionSelector.selectedOptions[0].value; },
-  getChartSize: function() {
-    return {
-      width: document.getElementById('chart-width').value,
-      height: document.getElementById('chart-height').value
-    };
-  },
-  setVisualizationType: function(v) {
-    for (var i = 0; i < visualSelector.options.length; i++) {
-      visualSelector.options[i].selected = (visualSelector.options[i].value === v);
-    }
-  },
-  setDataFields: function(fields) {
-    for (var i = 0; i < paramSelector.options.length; i++) {
-      paramSelector.options[i].selected = (fields.indexOf(paramSelector.options[i].value) !== -1);
-    }
-  },
-  setTsField: function(v) {
-    for (var i = 0; i < tsSelector.options.length; i++) {
-      tsSelector.options[i].selected = (tsSelector.options[i].value === v);
-    }
-  },
-  setTsFormatSelectorValue: function(v) {
-    for (var i = 0; i < tsFormatter.options.length; i++) {
-      tsFormatter.options[i].selected = (tsFormatter.options[i].value === v);
-    }
-  },
-  setTsFormat: function(v) { tsFormat = v; },
-  setHistogram: function(h) {
-    document.getElementById('min-bin-x').value = h.minBinX;
-    document.getElementById('max-bin-x').value = h.maxBinX;
-    document.getElementById('bin-size').value = h.binSize;
-  },
-  setTrendRegressionType: function(v) {
-    for (var i = 0; i < trendRegressionSelector.options.length; i++) {
-      trendRegressionSelector.options[i].selected = (trendRegressionSelector.options[i].value === v);
-    }
-  },
-  setChartSize: function(s) {
-    document.getElementById('chart-width').value = s.width;
-    document.getElementById('chart-height').value = s.height;
-  },
-  resetParamFields: function() { resetParamFieldsState(); },
-  populateParamSelectors: function() { populateParamSelectorsFromCsv(); }
-});
-
-function populateParamSelectorsFromCsv(){
-  if (!csvData || !csvData[0]) return;
-  for(var field in csvData[0]){
-    var opt = document.createElement("option");
-    opt.setAttribute("value", field);
-    var node = document.createTextNode(field);
-    opt.appendChild(node);
-    tsSelector.appendChild(opt);
-
-    opt = document.createElement("option");
-    opt.setAttribute("value", field);
-    node = document.createTextNode(field);
-    opt.appendChild(node);
-    paramSelector.appendChild(opt);
-  }
-}
-
-function saveNamedConfig(){
-  var name = document.getElementById('config-name').value;
-  var r = ConfigManager.save(name);
-  if (!r.ok) {
-    alert(r.error);
-    return;
-  }
-  note.innerHTML = "Config '" + name + "' saved.";
-}
-
-function loadNamedConfig(){
-  var name = document.getElementById('config-selector').value;
-  var r = ConfigManager.load(name);
-  if (!r.ok) {
-    alert(r.error);
-    return;
-  }
-  if (r.issues && r.issues.length) {
-    note.innerHTML = "Config '" + name + "' loaded with warnings: " + r.issues.join("; ") + ". Review before rendering.";
-  } else {
-    note.innerHTML = "Config '" + name + "' loaded. Click 'Render visualization' to apply.";
-  }
-}
-
-function deleteNamedConfig(){
-  var name = document.getElementById('config-selector').value;
-  if (!confirm("Delete config '" + name + "'?")) return;
-  var r = ConfigManager.remove(name);
-  if (!r.ok) {
-    alert(r.error);
-    return;
-  }
-  note.innerHTML = "Config '" + name + "' deleted.";
-}
-
-document.getElementById('save-config-btn').addEventListener("click", saveNamedConfig, false);
-document.getElementById('load-config-btn').addEventListener("click", loadNamedConfig, false);
-document.getElementById('delete-config-btn').addEventListener("click", deleteNamedConfig, false);
 
 function getCsvData(){
   if(selectedCsv == null){
@@ -337,7 +155,6 @@ function getCsvData(){
     }
     csvData = data;
     updateParamList();
-    ConfigManager.refreshSelector();
     note.innerHTML = "NOTE: CSV data has been fully loaded.";
   });
 }
@@ -413,11 +230,6 @@ function renderVisualization(){
     selectedCsvDataFields.push(paramSelector.selectedOptions[i].value);
   }
 
-  var chartWidthRaw = document.getElementById('chart-width').value;
-  var chartHeightRaw = document.getElementById('chart-height').value;
-  settings.width = (chartWidthRaw != null && chartWidthRaw !== "") ? parseInt(chartWidthRaw, 10) : null;
-  settings.height = (chartHeightRaw != null && chartHeightRaw !== "") ? parseInt(chartHeightRaw, 10) : null;
-
   settings.xAxisLabel = "Some Value";
 
   switch(visualSelector.selectedOptions[0].value){
@@ -431,11 +243,11 @@ function renderVisualization(){
       var domain = {'min': 0, 'max': 0};
       domain.min = parseInt(document.getElementById('min-bin-x').value);
       domain.max = parseInt(document.getElementById('max-bin-x').value);
-      renderGenericHistogram("whiteboard",histogramData,domain,binSize,settings);
+      renderGenericHistogram("whiteboard",histogramData,domain,binSize);
       note.innerHTML = "";
       break;
     case "table":
-      renderGenericTable("whiteboard",csvData,selectedCsvDataFields);
+      tableController = renderGenericTable("whiteboard",csvData,selectedCsvDataFields);
       note.innerHTML = "";
       break;
     case "trendplot":
@@ -443,7 +255,6 @@ function renderVisualization(){
         alert("You didn't select a field to use as x-axis for plots");
         return;
       }else{
-        settings.trendRegressionType = trendRegressionSelector.selectedOptions[0].value;
         renderGenericTrendplot("whiteboard",csvData,tsSelector.selectedOptions[0].value,selectedCsvDataFields,settings);
         note.innerHTML = "";
       }
@@ -462,7 +273,10 @@ function renderVisualization(){
 }
 
 function clearCanvasForNewVisual(){
-  //remove existing charts, histogram, etc.
+  if (tableController) {
+    tableController.destroy();
+    tableController = null;
+  }
   while (whiteboard.firstChild) whiteboard.removeChild(whiteboard.firstChild);
 }
 
