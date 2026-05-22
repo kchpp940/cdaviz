@@ -2,30 +2,16 @@
 //http://bl.ocks.org/mbostock/3883245
 //http://bl.ocks.org/ZJONSSON/3918369
 
-//Define default/general dimensions
-var chartSizing = {'margins': {}, 'width': 0, 'height': 0};
-chartSizing.margins = {top: 20, right: 80, bottom: 30, left: 50};
-chartSizing.width = 960 - chartSizing.margins.left - chartSizing.margins.right;
-chartSizing.height = 500 - chartSizing.margins.top - chartSizing.margins.bottom;
-
 function renderGenericTimeseries(baseElementIdToRenderInside,dataset,timestampField,dataFields,tsFormat,settings){
 
-  if(settings.width != null){
-    chartSizing.width = settings.width - chartSizing.margins.left - chartSizing.margins.right;
-  }
+  var sizing = createSizing({top: 20, right: 80, bottom: 30, left: 50}, 960, 500, settings);
 
-  if(settings.height != null){
-    chartSizing.height = settings.height - chartSizing.margins.top - chartSizing.margins.bottom;
-  }
-
-  //preprocess the dataset before visualizing
   var tsFormatToUse = "%Y-%m-%dT%H:%M:%S.%LZ";
   if(tsFormat != "seconds" && tsFormat != "ms" && tsFormat != ""){
     tsFormatToUse = tsFormat;
   }
   var parseDate = d3.time.format.utc(tsFormatToUse).parse;
   dataset.forEach(function(d) {
-    //parse the timestamp as needed
     if(!(d[timestampField] instanceof Date)){
       switch(tsFormat){
       case "seconds":
@@ -38,7 +24,6 @@ function renderGenericTimeseries(baseElementIdToRenderInside,dataset,timestampFi
         d[timestampField] = parseDate(d[timestampField]);
       }
     }
-    //typecast to # if needed
     for(var i = 0; i < dataFields.length; i++){
       if(typeof d[dataFields[i]] !== 'number'){
           d[dataFields[i]] = +d[dataFields[i]];
@@ -46,7 +31,6 @@ function renderGenericTimeseries(baseElementIdToRenderInside,dataset,timestampFi
     }
   });
 
-  //sort data by date/time in case they don't come pre-sorted
   dataset.sort(function(a,b) {
     return a[timestampField] - b[timestampField];
   });
@@ -54,31 +38,16 @@ function renderGenericTimeseries(baseElementIdToRenderInside,dataset,timestampFi
   var color = d3.scale.category20();
   color.domain(dataFields);
 
-  var x = d3.time.scale().range([0, chartSizing.width]);
-  var y = d3.scale.linear().range([chartSizing.height, 0]);
-  var xAxis = d3.svg.axis().scale(x).orient("bottom");
-  var yAxis = d3.svg.axis().scale(y).orient("left");
-  yAxis.tickFormat(function(d){
-    var reformat;
-    if(d < 99.99){
-      reformat = d3.format(".2g");
-    }else{
-      reformat = d3.format(".2s");
-    }
-    return reformat(d);
-  });
+  var x = d3.time.scale().range([0, sizing.width]);
+  var y = d3.scale.linear().range([sizing.height, 0]);
+  y.tickFormat(formatAxisTick);
 
   var line = d3.svg.line()
       .interpolate("basis")
       .x(function(d) { return x(d.date); })
       .y(function(d) { return y(d.dataField); });
 
-  var svg = d3.select("#"+baseElementIdToRenderInside).append("svg")
-      .attr("width", chartSizing.width + chartSizing.margins.left + chartSizing.margins.right)
-      .attr("height", chartSizing.height + chartSizing.margins.top + chartSizing.margins.bottom)
-      .append("g")
-      .attr("transform", "translate(" + chartSizing.margins.left + "," + chartSizing.margins.top + ")")
-      .style("font", "10px sans-serif");
+  var svg = createSvgContainer(baseElementIdToRenderInside, sizing);
 
   var fieldsToPlot = color.domain().map(function(name) {
     return {
@@ -96,40 +65,9 @@ function renderGenericTimeseries(baseElementIdToRenderInside,dataset,timestampFi
     d3.max(fieldsToPlot, function(c) { return d3.max(c.values, function(v) { return v.dataField; }); })
   ]);
 
-  var g = svg.append("g")
-      .style("shape-rendering", "crispEdges")
-      .style("fill", "none")
-      .style("stroke", "#000")
-      .attr("class", "y axis")
-      .call(yAxis)
-      .append("text")
-      .attr("transform", "rotate(-90)")
-      .attr("y", 6)
-      .attr("dy", ".71em")
-      .style("text-anchor", "end")
-      .text(function(d){
-          return settings.yAxisLabel;
-      });
+  createYAxis(svg, y, settings.yAxisLabel);
 
-  /*
-  var maxYAxisWidth = 0;
-  g.selectAll('text').each(function(){
-    if (this.getBBox().width > maxYAxisWidth) maxYAxisWidth = this.getBBox().width;
-  });
-  g.attr("transform", "translate(" + (maxYAxisWidth + chartSizing.margins.left) + "," + chartSizing.margins.top + ")");
-  */
-
-  svg.append("g")
-      .style("shape-rendering", "crispEdges")
-      .style("fill", "none")
-      .style("stroke", "#000")
-      .attr("class", "x axis")
-      .attr("transform", "translate(0," + chartSizing.height + ")")
-      .call(xAxis);
-      /*
-      .text(function(d){
-          return settings.xAxisLabel;
-      });*/
+  createXAxis(svg, x, sizing.height);
 
   var plotFields = svg.selectAll(".fields-to-plot")
       .data(fieldsToPlot)
@@ -151,37 +89,9 @@ function renderGenericTimeseries(baseElementIdToRenderInside,dataset,timestampFi
       .attr("dy", ".35em")
       .text(function(d) { return d.name; });
 
-  legend = svg.append("g")
+  var legend = svg.append("g")
       .attr("class","legend")
       .attr("transform","translate(50,30)")
       .style("font-size","12px")
       .call(d3.legend);
 }
-
-(function () {
-  var adapter = {
-    validate: function (cfg) {
-      if (!cfg.timestampField) {
-        return { ok: false, message: "You didn't select a timestamp field to use as x-axis for time series" };
-      }
-      if (!cfg.dataFields || cfg.dataFields.length === 0) {
-        return { ok: false, message: "You didn't select data parameter(s) to visualize for" };
-      }
-      if (!cfg.tsFormat) {
-        return { ok: false, message: "Timestamp format is not set for time series" };
-      }
-      return { ok: true };
-    },
-    render: function (cfg) {
-      renderGenericTimeseries(
-        cfg.target,
-        cfg.dataset,
-        cfg.timestampField,
-        cfg.dataFields,
-        cfg.tsFormat,
-        cfg.settings || {}
-      );
-    }
-  };
-  ChartRenderer.register("timeseries", adapter);
-})();

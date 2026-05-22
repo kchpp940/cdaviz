@@ -47,9 +47,10 @@ circle {
 </style>
 <script src="lib/common.js" charset="utf-8"></script>
 <script src="//d3js.org/d3.v3.min.js" charset="utf-8"></script>
+<script src="lib/chart_layout.js" charset="utf-8"></script>
+<script src="lib/table_layout.js" charset="utf-8"></script>
 <script src="lib/d3.legend.js"></script>
 <script src="//cdn.jsdelivr.net/jstat/1.5.2/jstat.min.js"></script>
-<script src="lib/chart_renderer.js" charset="utf-8"></script>
 <script src="lib/generic_histogram.js" charset="utf-8"></script>
 <script src="lib/generic_table.js" charset="utf-8"></script>
 <script src="lib/generic_timeseries.js" charset="utf-8"></script>
@@ -130,7 +131,7 @@ var whiteboard = document.getElementById('whiteboard');
 document.getElementById('render-btn').addEventListener("click", renderVisualization, false);
 var csvData = null;
 var selectedCsv = localStorage.getItem("selectedCsv");
-var tsFormatter = document.getElementById('ts-format-selector');
+var tsFormatter = document.getElementById("ts-format-selector");
 tsFormatter.addEventListener("change", updateTsFormat, false);
 var tsFormat = "seconds";
 
@@ -140,93 +141,12 @@ settings.height = null;
 settings.xAxisLabel = "Time";
 settings.yAxisLabel = "Value";
 
-function getSelectedValues(selectEl){
-  var values = [];
-  for(var i = 0; i < selectEl.selectedOptions.length; i++){
-    values.push(selectEl.selectedOptions[i].value);
-  }
-  return values;
-}
-
-function collectPageState(){
-  var state = {};
-  state.visualizationType = visualSelector.selectedOptions.length > 0
-    ? visualSelector.selectedOptions[0].value
-    : null;
-  state.dataFields = getSelectedValues(paramSelector);
-  state.axisField = tsSelector.selectedOptions.length > 0
-    ? tsSelector.selectedOptions[0].value
-    : null;
-  state.timestampFormat = tsFormat;
-  state.dataset = csvData;
-  state.histogram = {
-    binSize: parseInt(document.getElementById('bin-size').value, 10),
-    domain: {
-      min: parseInt(document.getElementById('min-bin-x').value, 10),
-      max: parseInt(document.getElementById('max-bin-x').value, 10)
-    }
-  };
-  state.common = settings;
-  return state;
-}
-
-function validatePageState(state){
-  if(!state.visualizationType || state.visualizationType === "default-opt"){
-    alert("You didn't select a visualization type");
-    return false;
-  }
-  if(!state.dataset || state.dataset.length === 0){
-    alert("CSV data has not been loaded yet");
-    return false;
-  }
-  return true;
-}
-
-function buildRenderConfig(state){
-  var cfg = {};
-  cfg.target = "whiteboard";
-  cfg.dataset = state.dataset;
-  cfg.type = state.visualizationType;
-  switch(cfg.type){
-    case "histogram":
-      cfg.xAxisLabel = "Some Value";
-      cfg.yAxisLabel = "Count";
-      cfg.field = state.dataFields[0];
-      cfg.values = state.dataset.map(function(d){ return d[cfg.field]; });
-      cfg.binSize = state.histogram.binSize;
-      cfg.binDomain = state.histogram.domain;
-      break;
-    case "table":
-      cfg.columns = state.dataFields.slice();
-      break;
-    case "trendplot":
-      cfg.xField = state.axisField;
-      cfg.yFields = state.dataFields.slice();
-      cfg.settings = Object.assign({}, state.common, {
-        xAxisLabel: state.axisField,
-        yAxisLabel: state.common.yAxisLabel || "Value"
-      });
-      break;
-    case "timeseries":
-    default:
-      cfg.timestampField = state.axisField;
-      cfg.dataFields = state.dataFields.slice();
-      cfg.tsFormat = state.timestampFormat;
-      cfg.settings = Object.assign({}, state.common, {
-        xAxisLabel: "Time",
-        yAxisLabel: state.common.yAxisLabel || "Value"
-      });
-      break;
-  }
-  return cfg;
-}
-
 function getCsvData(){
   if(selectedCsv == null){
     alert("Selected CSV file not found in cache, dashboard problem. Do you have HTML5 support for local storage?");
     return;
   }
-  note.innerHTML = "NOTE: depending on CSV filesize, it may take a while for the data to load and the UI interaction to work properly. You will be notified on load completion.";
+  showNote("note", "NOTE: depending on CSV filesize, it may take a while for the data to load and the UI interaction to work properly. You will be notified on load completion.");
   var dataUrl = getBaseUrl() + "/api/csv/" + selectedCsv;
   d3.csv(dataUrl, function(error, data) {
     if (error){
@@ -235,7 +155,7 @@ function getCsvData(){
     }
     csvData = data;
     updateParamList();
-    note.innerHTML = "NOTE: CSV data has been fully loaded.";
+    showNote("note", "NOTE: CSV data has been fully loaded.");
   });
 }
 
@@ -292,26 +212,67 @@ function renderVisualization(){
 
   clearCanvasForNewVisual();
 
-  note.innerHTML = "NOTE: depending on amount of CSV data, it may take a while for the visualization to render, please be patient.";
+  showNote("note", "NOTE: depending on amount of CSV data, it may take a while for the visualization to render, please be patient.");
 
-  var state = collectPageState();
+  var selectedCsvTsField = null, selectedCsvDataFields = [];
 
-  if(!validatePageState(state)){
+  if(visualSelector.selectedOptions.length == 0){
+    alert("You didn't select a visualization type");
     return;
   }
 
-  var renderConfig = buildRenderConfig(state);
+  if(paramSelector.selectedOptions.length == 0){
+    alert("You didn't select data parameter(s) to visualize for");
+    return;
+  }
 
-  settings.xAxisLabel = (renderConfig.type === "timeseries") ? "Time" : "Some Value";
+  for(var i = 0; i < paramSelector.selectedOptions.length; i++){
+    selectedCsvDataFields.push(paramSelector.selectedOptions[i].value);
+  }
 
-  if(ChartRenderer.render(renderConfig)){
-    note.innerHTML = "";
+  settings.xAxisLabel = "Some Value";
+
+  switch(visualSelector.selectedOptions[0].value){
+    case "histogram":
+      var histogramData = [];
+      for(var i = 0; i < csvData.length; i++){
+        histogramData.push(csvData[i][selectedCsvDataFields[0]])
+      }
+      var binSize = parseInt(document.getElementById('bin-size').value);
+      var domain = {'min': 0, 'max': 0};
+      domain.min = parseInt(document.getElementById('min-bin-x').value);
+      domain.max = parseInt(document.getElementById('max-bin-x').value);
+      renderGenericHistogram("whiteboard",histogramData,domain,binSize);
+      showNote("note", "");
+      break;
+    case "table":
+      renderGenericTable("whiteboard",csvData,selectedCsvDataFields);
+      showNote("note", "");
+      break;
+    case "trendplot":
+      if(tsSelector.selectedOptions.length == 0){
+        alert("You didn't select a field to use as x-axis for plots");
+        return;
+      }else{
+        renderGenericTrendplot("whiteboard",csvData,tsSelector.selectedOptions[0].value,selectedCsvDataFields,settings);
+        showNote("note", "");
+      }
+      break;
+    case "timeseries":
+    default:
+      settings.xAxisLabel = "Time";
+      if(tsSelector.selectedOptions.length == 0){
+        alert("You didn't select a timestamp field to use as x-axis for time series");
+        return;
+      }else{
+        renderGenericTimeseries("whiteboard",csvData,tsSelector.selectedOptions[0].value,selectedCsvDataFields,tsFormat,settings);
+        showNote("note", "");
+      }
   }
 }
 
 function clearCanvasForNewVisual(){
-  //remove existing charts, histogram, etc.
-  while (whiteboard.firstChild) whiteboard.removeChild(whiteboard.firstChild);
+  clearElement("whiteboard");
 }
 
 function updateTsFormat(){
