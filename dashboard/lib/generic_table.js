@@ -38,3 +38,18 @@ function renderGenericTable(baseElementIdToRenderInside,data,columns) {
 
     return table;
 }
+
+(function () {
+  var adapter = {
+    validate: function (cfg) {
+      if (!cfg.columns || cfg.columns.length === 0) {
+        return { ok: false, message: "You didn't select data parameter(s) to visualize for" };
+      }
+      return { ok: true };
+    },
+    render: function (cfg) {
+      renderGenericTable(cfg.target, cfg.dataset, cfg.columns);
+    }
+  };
+  ChartRenderer.register("table", adapter);
+})();

@@ -112,3 +112,31 @@ function renderGenericHistogram(baseElementIdToRenderInside,dataset,binDomain,bi
       .style("text-anchor", "end")
       .text("CDF");
 }
+
+(function () {
+  var adapter = {
+    validate: function (cfg) {
+      if (!cfg.field) {
+        return { ok: false, message: "You didn't select a data parameter for the histogram" };
+      }
+      if (typeof cfg.binSize !== "number" || isNaN(cfg.binSize) || cfg.binSize <= 0) {
+        return { ok: false, message: "Histogram bin size must be a positive number" };
+      }
+      if (!cfg.binDomain ||
+          typeof cfg.binDomain.min !== "number" ||
+          typeof cfg.binDomain.max !== "number" ||
+          cfg.binDomain.min >= cfg.binDomain.max) {
+        return { ok: false, message: "Histogram bin domain must have min < max" };
+      }
+      return { ok: true };
+    },
+    render: function (cfg) {
+      var values = cfg.values;
+      if (!values) {
+        values = cfg.dataset.map(function (d) { return d[cfg.field]; });
+      }
+      renderGenericHistogram(cfg.target, values, cfg.binDomain, cfg.binSize);
+    }
+  };
+  ChartRenderer.register("histogram", adapter);
+})();

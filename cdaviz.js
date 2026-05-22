@@ -9,10 +9,6 @@ var dns = require('dns');
 var express = require('express');
 var serveStatic = require('serve-static');
 var bodyParser = require('body-parser');
-var multer  = require('multer');
-var storageService = require('./services/storageService');
-var dataSourceService = require('./services/dataSourceService');
-var apiResponse = require('./services/apiResponse');
 
 var argv = require('yargs')
     .usage('Usage: $0 [options]')
@@ -39,80 +35,110 @@ app.use(bodyParser.json()); // for parsing application/json
 //app.use(bodyParser.urlencoded({ extended: true })); // for parsing application/x-www-form-urlencoded
 
 //serve client side dashboard pages that make AJAX calls to this server
-app.use('/dashboard', express.static(storageService.getDashboardDir()));
+app.use('/dashboard', express.static(__dirname + '/dashboard'));
 
 //homepage & other files
-app.use(serveStatic(storageService.getDashboardDir(), {'index': ['index.html', 'index.htm', 'default.html', 'default.htm'], 'dotfiles': 'ignore'}));
+app.use(serveStatic('dashboard', {'index': ['index.html', 'index.htm', 'default.html', 'default.htm'], 'dotfiles': 'ignore'}));
 app.get('/', function (req, res) {
     res.redirect('/dashboard');
 });
 
 //expose uploaded files for download
-app.use('/downloads', express.static(storageService.getDownloadRouteTarget()));
+app.use('/downloads', express.static(__dirname + '/public/uploads'));
 
 //### start dashboard public APIs & server methods that generate HTML web content dynamically
+var multer  = require('multer');
 var storage = multer.diskStorage({
     destination: function (req, file, cb) {
-      cb(null, storageService.getUploadDir());
+      cb(null, 'public/uploads/');
     },
     filename: function (req, file, cb) {
-      cb(null, storageService.buildStoredFilename(file.originalname));
+      cb(null, file.originalname + '_uploaded-at_' + Date.now() + '.csv');
     }
 });
 
+/*
 function fileFilterFnc (req, file, cb) {
-    if (dataSourceService.isAcceptedFile(file.originalname)) {
-        cb(null, true);
-    } else {
-        var ext = path.extname(file.originalname).toLowerCase();
-        req.fileValidationError = 'UNSUPPORTED_EXTENSION: ' + ext + '. Accepted: .csv, .tsv, .json';
-        cb(null, false);
-    }
+    //if file ends in ".csv", & has commas in the content?
+    cb(null, true);
+    //else
+    cb(null, false);
 }
 var upload = multer({ storage: storage, fileFilter: fileFilterFnc });
+*/
+var upload = multer({ storage: storage });
 
 app.get('/api/csv', function (req, res) {
-    storageService.listFiles(function(err, items) {
-        if (err) {
-            res.status(500).send(JSON.stringify(apiResponse.error('Failed to list files: ' + err.message)));
-            return;
+    var fs = require('fs');
+    var csvFiles = [];
+    fs.readdir('public/uploads/', function(err, items) {
+        for(var i = 0; i < items.length; i++) {
+          csvFiles.push({'filename': items[i]});
+          //if(argv.verbose) console.log(items[i]);
         }
-        var dataFiles = apiResponse.fileList(items, dataSourceService.detectType);
-        res.send(JSON.stringify(dataFiles));
+      res.send(JSON.stringify(csvFiles));
     });
 });
 
 app.post('/api/csv', upload.single('csvfile'), function (req, res) {
-    if (req.fileValidationError) {
-        res.status(400).send(req.fileValidationError);
-        return;
-    }
-    if (!req.file) {
-        res.status(400).send('No file uploaded or file rejected by server. Accepted: .csv, .tsv, .json');
-        return;
-    }
+    // req.file is the `csvfile` file
+    // req.body will hold the text fields, if there were any
+    //var result = {'uploadedFile': req.file.filename};
+  	//res.send(JSON.stringify(result));
+
+    /* we do a redirect to force browser client to "refresh" the dashboard
+     * upon upload completion to see the new CSV file in the list for selection
+     * since we're doing a form POST and not an AJAX call here
+     */
     res.redirect('/dashboard/index.htm');
 });
 
 app.get('/api/csv/:filename', function (req, res) {
+    var fs = require('fs');
+    ///* works only for small files up to 100-200 MB
     try{
-      var rawContent = storageService.readFile(req.params.filename);
-      var parsed = dataSourceService.parse(req.params.filename, rawContent);
-      res.send(JSON.stringify(parsed));
+      var csvData = fs.readFileSync("public/uploads/"+req.params.filename, 'utf8');
+      res.send(csvData);
     }catch(err){
-      console.log("Problem reading/sending data file, might be too large filesize?, %s\n",err.message);
-      res.send(JSON.stringify({type: 'unknown', fields: [], rows: [], data: [], meta: {}}));
+      //TODO - log file size for reference... 
+      console.log("Problem reading/sending CSV, might be too large filesize?, %s\n",err.message);
+      res.send(''); //let the client handle empty data when failed to parse large CSV
     }
+    //*/
+    //for large files ~ 300+ MB, use these methods?
+    //see http://stackoverflow.com/questions/40166844/filesize-limit-in-reading-files-with-node-js-and-serving-output-as-http-response
+    /*
+    //var stats = fs.statSync(filepath);
+    //var fileSizeInBytes = stats["size"];
+    //res.setHeader('Content-Length', fileSizeInBytes);
+    //res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    const readable = fs.createReadStream("public/uploads/" + req.params.filename);
+    readable.on('data', function(chunk){
+      res.write(chunk);
+    });
+    readable.on('end', function(){
+      res.end();
+    });
+    */
+    /*
+    var filepath = "public/uploads/"+req.params.filename;
+    var stats = fs.statSync(filepath);
+    var fileSizeInBytes = stats["size"];
+    res.setHeader('Content-Length', fileSizeInBytes);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    var stream = fs.createReadStream(filepath);
+    stream.pipe(res);
+    */
 });
 
 app.delete('/api/csv/:filename', function (req, res) {
-    try {
-        storageService.deleteFile(req.params.filename);
-        res.send("[]");
-    } catch(err) {
-        res.status(500).send('Failed to delete file: ' + err.message);
-    }
-});
+    var fs = require('fs');
+    fs.unlinkSync("public/uploads/"+req.params.filename);
+    res.send("[]");
+    /* up to the browser client / dashboard to do the refresh to show
+     * updated list of CSV files after deletion
+     */
+});  
 //### end APIs
 
 //finally server startup & shutdown procedures

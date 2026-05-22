@@ -157,3 +157,31 @@ function renderGenericTimeseries(baseElementIdToRenderInside,dataset,timestampFi
       .style("font-size","12px")
       .call(d3.legend);
 }
+
+(function () {
+  var adapter = {
+    validate: function (cfg) {
+      if (!cfg.timestampField) {
+        return { ok: false, message: "You didn't select a timestamp field to use as x-axis for time series" };
+      }
+      if (!cfg.dataFields || cfg.dataFields.length === 0) {
+        return { ok: false, message: "You didn't select data parameter(s) to visualize for" };
+      }
+      if (!cfg.tsFormat) {
+        return { ok: false, message: "Timestamp format is not set for time series" };
+      }
+      return { ok: true };
+    },
+    render: function (cfg) {
+      renderGenericTimeseries(
+        cfg.target,
+        cfg.dataset,
+        cfg.timestampField,
+        cfg.dataFields,
+        cfg.tsFormat,
+        cfg.settings || {}
+      );
+    }
+  };
+  ChartRenderer.register("timeseries", adapter);
+})();

@@ -201,3 +201,27 @@ function renderGenericTrendplot(baseElementIdToRenderInside,dataset,xField,yFiel
       .text(function() { return allEqs; });
   
 }
+
+(function () {
+  var adapter = {
+    validate: function (cfg) {
+      if (!cfg.xField) {
+        return { ok: false, message: "You didn't select a field to use as x-axis for plots" };
+      }
+      if (!cfg.yFields || cfg.yFields.length === 0) {
+        return { ok: false, message: "You didn't select data parameter(s) to visualize for" };
+      }
+      return { ok: true };
+    },
+    render: function (cfg) {
+      renderGenericTrendplot(
+        cfg.target,
+        cfg.dataset,
+        cfg.xField,
+        cfg.yFields,
+        cfg.settings || {}
+      );
+    }
+  };
+  ChartRenderer.register("trendplot", adapter);
+})();
