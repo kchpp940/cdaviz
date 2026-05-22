@@ -4,25 +4,23 @@
 //http://bl.ocks.org/mbostock/3883245
 //http://bl.ocks.org/ZJONSSON/3918369
 
-function renderGenericTrendplot(baseElementIdToRenderInside,dataset,xField,yField,settings){
+//Define general dimensions
+var chartSizing = {'margins': {}, 'width': 0, 'height': 0};
+chartSizing.margins = {top: 20, right: 80, bottom: 30, left: 50};
+chartSizing.width = 960 - chartSizing.margins.left - chartSizing.margins.right;
+chartSizing.height = 500 - chartSizing.margins.top - chartSizing.margins.bottom;
 
-  var sizing = createSizing({top: 20, right: 80, bottom: 30, left: 50}, 960, 500, settings);
+function renderGenericTrendplot(baseElementIdToRenderInside,dataset,xField,yField,settings,pts){
 
-  var pts = [];
-  dataset.forEach(function(d) {
-    if(typeof d[xField] !== 'number'){
-      d[xField] = +d[xField];
-    }
-    if(typeof d[yField] !== 'number'){
-      d[yField] = +d[yField];
-    }
-    pts.push([parseFloat(d[xField]), parseFloat(d[yField])]);
-  });
+  if(settings.width != null){
+    chartSizing.width = settings.width - chartSizing.margins.left - chartSizing.margins.right;
+  }
 
-  dataset.sort(function(a,b) {
-    return a[xField] - b[xField];
-  });
+  if(settings.height != null){
+    chartSizing.height = settings.height - chartSizing.margins.top - chartSizing.margins.bottom;
+  }
 
+  //do trend analysis
   var linReg = regression('linear', pts);
   var polyReg = regression('polynomial', pts, 2);
   var expoReg = regression('exponential', pts);
@@ -36,6 +34,7 @@ function renderGenericTrendplot(baseElementIdToRenderInside,dataset,xField,yFiel
   var logRegEq = "Log: y = " + logReg.string + ", r2 = " + logReg.r2.toFixed(3);
   var allEqs = "Trends: " + linRegEq + "; " + polyRegEq + "; " + expoRegEq + "; " + powRegEq + "; " + logRegEq;
 
+  //build visualization
   var color = d3.scale.category20();
   var coloredLines = ["linear", "polynomial", "exponential", "power", "logarithmic"];
   color.domain(coloredLines);
@@ -51,7 +50,7 @@ function renderGenericTrendplot(baseElementIdToRenderInside,dataset,xField,yFiel
               extrapolatedPts.push({x: val, y: polyReg.equation[2] * Math.pow(val,2) + polyReg.equation[1] * val + polyReg.equation[0]});
               break;
             case "exponential":
-              extrapolatedPts.push({x: val, y: expoReg.equation[0] * Math.exp(val * expoReg.equation[1])});
+              extrapolatedPts.push({x: val, y: expoReg.equation[0] * Math.exp(val * expoReg.equation[1])}); //or use numbers.js per https://gist.github.com/zikes/4279121, var regression = numbers.statistic.exponentialRegression(pts);
               break;
             case "power":
               extrapolatedPts.push({x: val, y: powReg.equation[0] * Math.pow(val,powReg.equation[1])});
@@ -71,19 +70,65 @@ function renderGenericTrendplot(baseElementIdToRenderInside,dataset,xField,yFiel
 
   var x = d3.scale.linear()
           .domain([0, d3.max(dataset, function(d) { return d[xField]; })])
-          .range([ 0, sizing.width ]);
-
+          .range([ 0, chartSizing.width ]);
+    
   var y = d3.scale.linear()
-          .domain([0, d3.max(dataset, function(d) { return d[yField]; })])
-          .range([ sizing.height, 0 ]);
+    	    .domain([0, d3.max(dataset, function(d) { return d[yField]; })])
+    	    .range([ chartSizing.height, 0 ]);
 
-  y.tickFormat(formatAxisTick);
+  var xAxis = d3.svg.axis().scale(x).orient("bottom");
+  var yAxis = d3.svg.axis().scale(y).orient("left");
+  yAxis.tickFormat(function(d){
+    var reformat;
+    if(d < 99.99){
+      reformat = d3.format(".2g");
+    }else{
+      reformat = d3.format(".2s");
+    }
+    return reformat(d);
+  });
 
-  var svg = createSvgContainer(baseElementIdToRenderInside, sizing);
+  var svg = d3.select("#"+baseElementIdToRenderInside).append("svg")
+      .attr("width", chartSizing.width + chartSizing.margins.left + chartSizing.margins.right)
+      .attr("height", chartSizing.height + chartSizing.margins.top + chartSizing.margins.bottom)
+      .append("g")
+      .attr("transform", "translate(" + chartSizing.margins.left + "," + chartSizing.margins.top + ")")
+      .style("font", "10px sans-serif");
 
-  createYAxis(svg, y, settings.yAxisLabel);
+  var g = svg.append("g")
+      .style("shape-rendering", "crispEdges")
+      .style("fill", "none")
+      .style("stroke", "#000")
+      .attr("class", "y axis")
+      .call(yAxis)
+      .append("text")
+      .attr("transform", "rotate(-90)")
+      .attr("y", 6)
+      .attr("dy", ".71em")
+      .style("text-anchor", "end")
+      .text(function(d){
+          return settings.yAxisLabel;
+      });
 
-  createXAxis(svg, x, sizing.height);
+  /*
+  var maxYAxisWidth = 0;
+  g.selectAll('text').each(function(){
+    if (this.getBBox().width > maxYAxisWidth) maxYAxisWidth = this.getBBox().width;
+  });
+  g.attr("transform", "translate(" + (maxYAxisWidth + chartSizing.margins.left) + "," + chartSizing.margins.top + ")");
+  */
+
+  svg.append("g")
+      .style("shape-rendering", "crispEdges")
+      .style("fill", "none")
+      .style("stroke", "#000")
+      .attr("class", "x axis")
+      .attr("transform", "translate(0," + chartSizing.height + ")")
+      .call(xAxis);
+      /*
+      .text(function(d){
+          return settings.xAxisLabel;
+      });*/
 
   var plotPts = svg.selectAll("scatter-dots")
       .data(pts)
@@ -96,7 +141,7 @@ function renderGenericTrendplot(baseElementIdToRenderInside,dataset,xField,yFiel
       .interpolate("basis")
       .x(function(d) { return x(d.x); })
       .y(function(d) { return y(d.y); });
-
+      
   var plotFields = svg.selectAll(".lines-to-plot")
       .data(regressionLinesToPlot)
       .enter().append("g")
@@ -122,12 +167,12 @@ function renderGenericTrendplot(baseElementIdToRenderInside,dataset,xField,yFiel
       .attr("transform","translate(50,30)")
       .style("font-size","12px")
       .call(d3.legend);
-
+  
   var regLineInfo = svg.append("g")
       .attr("class","legend")
       .attr("transform","translate(20,0)")
       .style("font-size","8px")
       .append("text")
       .text(function() { return allEqs; });
-
+  
 }
