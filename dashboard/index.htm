@@ -43,7 +43,6 @@ html, body {
       <option>Select an existing CSV file...</option>
     </select>
   </div>
-  <p id="csv-error-display" style="color: red; font-weight: bold; display: none;"></p>
   <p>
   <input id="start-btn" type="button" value="Start Visualization">
   </p>
@@ -75,24 +74,6 @@ document.getElementById("csvfile").onchange = function() {
 var selectedCsv = null;
 var discoveredCsvs = [];
 
-function showErrorInFileList(errorInfo){
-  var errorDisplay = document.getElementById('csv-error-display');
-  if(errorInfo && errorInfo.error){
-    errorDisplay.innerHTML = '错误: ' + formatErrorDisplay(errorInfo);
-    errorDisplay.style.display = 'block';
-  }else{
-    errorDisplay.style.display = 'none';
-    errorDisplay.innerHTML = '';
-  }
-}
-
-function checkAndDisplayFileError(filename){
-  var errorInfo = FileLoadStatus.getError(filename);
-  if(errorInfo && errorInfo.error){
-    showErrorInFileList(errorInfo);
-  }
-}
-
 function loadExistingCsvFiles(){
   var dataUrl = getBaseUrl() + "/api/csv";
   d3.json(dataUrl, function(error, data) {
@@ -102,9 +83,6 @@ function loadExistingCsvFiles(){
     }
     discoveredCsvs = data;
     createCsvList(discoveredCsvs);
-    if(selectedCsv){
-      checkAndDisplayFileError(selectedCsv);
-    }
   });
 }
 
@@ -114,87 +92,32 @@ function createCsvList(csvs){
   for(var i = 0; i < csvs.length; i++){
     var opt = document.createElement("option");
     opt.setAttribute("value",csvs[i].filename);
-    var displayText = csvs[i].filename;
-    if(csvs[i].size > 0){
-      displayText += ' (' + formatFileSize(csvs[i].size) + ')';
-    }
-    if(csvs[i].loadStatus && csvs[i].loadStatus !== 'ok'){
-      if(csvs[i].loadStatus === 'too_large'){
-        displayText += ' [文件过大，无法可视化]';
-      }else if(csvs[i].loadStatus === 'empty'){
-        displayText += ' [文件为空]';
-      }else if(csvs[i].loadStatus === 'error'){
-        displayText += ' [无法访问]';
-      }
-      opt.style.color = 'red';
-      opt.style.fontWeight = 'bold';
-    }
-    opt.innerHTML = displayText;
+    var info = [];
+    if(csvs[i].rowCount !== null) info.push(csvs[i].rowCount + ' rows');
+    if(csvs[i].columnCount !== null) info.push(csvs[i].columnCount + ' cols');
+    if(csvs[i].size) info.push(formatSize(csvs[i].size));
+    var label = csvs[i].filename + (info.length > 0 ? ' [' + info.join(', ') + ']' : '');
+    opt.innerHTML = label;
+    opt.title = 'Rows: ' + (csvs[i].rowCount || '?') + ', Columns: ' + (csvs[i].columnCount || '?') + ', Size: ' + formatSize(csvs[i].size || 0);
     csvSelector.appendChild(opt);
   }
+}
+
+function formatSize(bytes) {
+  if(!bytes) return '0 B';
+  if(bytes < 1024) return bytes + ' B';
+  if(bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 }
 
 function trackSelection(evt){
   selectedCsv = evt.target.value;
   localStorage.setItem("selectedCsv",selectedCsv);
-  FileLoadStatus.clearLoadStatus(selectedCsv);
-  showErrorInFileList(null);
-  
-  var selectedFileInfo = null;
-  for(var i = 0; i < discoveredCsvs.length; i++){
-    if(discoveredCsvs[i].filename === selectedCsv){
-      selectedFileInfo = discoveredCsvs[i];
-      break;
-    }
-  }
-  localStorage.setItem("selectedCsvInfo", JSON.stringify(selectedFileInfo));
-  updateButtonsState(selectedFileInfo);
-  
-  if(selectedFileInfo && selectedFileInfo.loadError){
-    showErrorInFileList(selectedFileInfo.loadError);
-  }
-}
-
-function updateButtonsState(fileInfo){
-  var startBtn = document.getElementById('start-btn');
-  if(fileInfo && fileInfo.loadStatus && fileInfo.loadStatus !== 'ok'){
-    startBtn.disabled = true;
-    startBtn.style.opacity = '0.5';
-    if(fileInfo.loadStatus === 'too_large'){
-      startBtn.title = '文件过大，无法可视化。最大支持 ' + formatFileSize(fileInfo.maxSize);
-    }else if(fileInfo.loadStatus === 'empty'){
-      startBtn.title = '文件为空，无法可视化';
-    }else{
-      startBtn.title = '文件无法访问';
-    }
-  }else{
-    startBtn.disabled = false;
-    startBtn.style.opacity = '1';
-    startBtn.title = '';
-  }
 }
 
 function startVisualization(){
   if(selectedCsv == null){
     alert("No CSV file selected.");
-    return;
-  }
-  var selectedFileInfo = null;
-  for(var i = 0; i < discoveredCsvs.length; i++){
-    if(discoveredCsvs[i].filename === selectedCsv){
-      selectedFileInfo = discoveredCsvs[i];
-      break;
-    }
-  }
-  if(selectedFileInfo && selectedFileInfo.loadStatus && selectedFileInfo.loadStatus !== 'ok'){
-    if(selectedFileInfo.loadStatus === 'too_large'){
-      alert("文件过大，无法可视化。当前文件大小: " + formatFileSize(selectedFileInfo.size) + 
-            "，最大支持: " + formatFileSize(selectedFileInfo.maxSize));
-    }else if(selectedFileInfo.loadStatus === 'empty'){
-      alert("文件为空，无法可视化。请选择包含有效数据的CSV文件。");
-    }else{
-      alert("文件无法访问，无法可视化。");
-    }
     return;
   }
   document.getElementById('main_iframe').src = "csv_dashboard.htm";
@@ -207,8 +130,7 @@ function deleteCsv(){
   http.onreadystatechange = function() {
     if(http.readyState == 4){
       if(http.status == 200){
-        FileLoadStatus.clearLoadStatus(selectedCsv);
-        showErrorInFileList(null);
+        //console.log(selectedCsv+" deleted successfully");
         location.reload(true);
       }else{
         console.log(http.status+": "+http.responseText);
