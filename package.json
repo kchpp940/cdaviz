@@ -5,7 +5,9 @@
   "main": "cdaviz.js",
   "scripts": {
     "start": "node cdaviz.js -v -a 0.0.0.0 -p 8080",
-    "test": "echo \"There are no tests to run.\" && exit 0"
+    "start:dev": "node cdaviz.js -v -a 0.0.0.0 -p 8080",
+    "check:config": "node scripts/verify-config.js",
+    "test": "node scripts/verify-config.js"
   },
   "maintainers": [
     "David Luu (https://github.com/daluu)"

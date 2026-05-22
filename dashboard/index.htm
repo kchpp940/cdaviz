@@ -63,107 +63,74 @@ html, body {
 <iframe id="main_iframe" frameborder="0" src="lib/placeholder.htm"></iframe>
 </div>
 <script>
-(function () {
-  var fileSelectionState = {
-    selectedCsv: DashboardState.getSelectedCsv(),
-    discoveredCsvs: []
+var csvSelector = document.getElementById('csv-selector');
+csvSelector.addEventListener("change", trackSelection, false);
+document.getElementById('start-btn').addEventListener("click", startVisualization, false);
+document.getElementById('del-csv-btn').addEventListener("click", deleteCsv, false);
+document.getElementById('download-csv-btn').addEventListener("click", downloadCsv, false);
+document.getElementById("csvfile").onchange = function() {
+    document.getElementById("form").submit();
+};
+var selectedCsv = null;
+var discoveredCsvs = [];
+
+function loadExistingCsvFiles(){
+  var dataUrl = getBaseUrl() + "/api/csv";
+  d3.json(dataUrl, function(error, data) {
+    if (error){
+      alert("Failed to fetch list of CSV files on the server. Is network down? Otherwise, server issue.");
+      return console.log(error);
+    }
+    discoveredCsvs = data;
+    createCsvList(discoveredCsvs);
+  });
+}
+
+loadExistingCsvFiles();
+
+function createCsvList(csvs){
+  for(var i = 0; i < csvs.length; i++){
+    var opt = document.createElement("option");
+    opt.setAttribute("value",csvs[i].filename);
+    opt.innerHTML = csvs[i].filename;
+    csvSelector.appendChild(opt);
+  }
+}
+
+function trackSelection(evt){
+  selectedCsv = evt.target.value;
+  localStorage.setItem("selectedCsv",selectedCsv);
+}
+
+function startVisualization(){
+  if(selectedCsv == null){
+    alert("No CSV file selected.");
+    return;
+  }
+  document.getElementById('main_iframe').src = "csv_dashboard.htm";
+}
+
+function deleteCsv(){
+  var dataUrl = getBaseUrl() + "/api/csv/" + selectedCsv;
+  var http = new XMLHttpRequest();
+  http.open("DELETE", dataUrl);
+  http.onreadystatechange = function() {
+    if(http.readyState == 4){
+      if(http.status == 200){
+        //console.log(selectedCsv+" deleted successfully");
+        location.reload(true);
+      }else{
+        console.log(http.status+": "+http.responseText);
+      }
+    }
   };
+  http.send();
+}
 
-  var csvSelector = document.getElementById('csv-selector');
-  csvSelector.addEventListener("change", trackSelection, false);
-  document.getElementById('start-btn').addEventListener("click", startVisualization, false);
-  document.getElementById('del-csv-btn').addEventListener("click", deleteCsv, false);
-  document.getElementById('download-csv-btn').addEventListener("click", downloadCsv, false);
-  document.getElementById("csvfile").onchange = function() {
-      document.getElementById("form").submit();
-  };
-
-  function loadExistingCsvFiles(){
-    var dataUrl = getBaseUrl() + "/api/csv";
-    d3.json(dataUrl, function(error, data) {
-      if (error){
-        alert("Failed to fetch list of CSV files on the server. Is network down? Otherwise, server issue.");
-        return console.log(error);
-      }
-      fileSelectionState.discoveredCsvs = data;
-      createCsvList(fileSelectionState.discoveredCsvs);
-      syncSelectorSelection();
-    });
-  }
-
-  loadExistingCsvFiles();
-
-  function createCsvList(csvs){
-    for(var i = 0; i < csvs.length; i++){
-      var opt = document.createElement("option");
-      opt.setAttribute("value",csvs[i].filename);
-      opt.innerHTML = csvs[i].filename;
-      csvSelector.appendChild(opt);
-    }
-  }
-
-  function syncSelectorSelection(){
-    if (fileSelectionState.selectedCsv) {
-      csvSelector.value = fileSelectionState.selectedCsv;
-    }
-  }
-
-  function trackSelection(evt){
-    var filename = evt.target.value;
-    fileSelectionState.selectedCsv = filename;
-    var meta = findFileMeta(filename);
-    DashboardState.setSelectedCsv(meta || filename);
-  }
-
-  function findFileMeta(filename){
-    for (var i = 0; i < fileSelectionState.discoveredCsvs.length; i++) {
-      if (fileSelectionState.discoveredCsvs[i].filename === filename) {
-        return fileSelectionState.discoveredCsvs[i];
-      }
-    }
-    return null;
-  }
-
-  function startVisualization(){
-    if(fileSelectionState.selectedCsv == null){
-      alert("No CSV file selected.");
-      return;
-    }
-    document.getElementById('main_iframe').src = "csv_dashboard.htm";
-  }
-
-  function deleteCsv(){
-    if(fileSelectionState.selectedCsv == null){
-      alert("No CSV file selected.");
-      return;
-    }
-    var filename = fileSelectionState.selectedCsv;
-    var fileMeta = findFileMeta(filename) || filename;
-    var dataUrl = getBaseUrl() + "/api/csv/" + filename;
-    var http = new XMLHttpRequest();
-    http.open("DELETE", dataUrl);
-    http.onreadystatechange = function() {
-      if(http.readyState == 4){
-        if(http.status == 200){
-          DashboardState.clearDashboard(fileMeta);
-          location.reload(true);
-        }else{
-          console.log(http.status+": "+http.responseText);
-        }
-      }
-    };
-    http.send();
-  }
-
-  function downloadCsv(){
-    if(fileSelectionState.selectedCsv == null){
-      alert("No CSV file selected.");
-      return;
-    }
-    var dataUrl = getBaseUrl() + "/downloads/" + fileSelectionState.selectedCsv;
-    window.open(dataUrl,"_blank");
-  }
-})();
+function downloadCsv(){
+  var dataUrl = getBaseUrl() + "/downloads/" + selectedCsv;
+  window.open(dataUrl,"_blank");
+}
 </script>
 </body>
 </html>

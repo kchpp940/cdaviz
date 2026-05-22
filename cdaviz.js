@@ -5,193 +5,163 @@ var path = require('path');
 var os = require('os');
 var dns = require('dns');
 
-//express.js related stuff for web/API server
-var express = require('express');
-var serveStatic = require('serve-static');
-var bodyParser = require('body-parser');
+var loadConfig = require('./config/runtimeConfig');
+var runPreflight = require('./config/preflight');
+var fmt = require('./config/errorFormat');
 
-var argv = require('yargs')
-    .usage('Usage: $0 [options]')
-    .example('$0 -p 8080', 'start server listening on port 8080')
-    .describe('v', 'verbose/debugging output')
-    .default('v', false)
-    .alias('v', 'verbose')
-    .describe('a', 'hostname or IP address to listen on')
-    .nargs('a', 1)
-    .default('a', 'localhost')
-    .alias('a', 'address')
-    .describe('p', 'specify port for server to listen on')
-    .nargs('p', 1)
-    .default('p', 8080)
-    .alias('p', 'port')
-    .help('h')
-    .describe('h', 'display help/usage info')
-    .alias('h', 'help')
-    .argv;
+var _a = loadConfig();
+var config = _a.config;
 
-var app = express();
-app.use(bodyParser.json()); // for parsing application/json
-
-//app.use(bodyParser.urlencoded({ extended: true })); // for parsing application/x-www-form-urlencoded
-
-//serve client side dashboard pages that make AJAX calls to this server
-app.use('/dashboard', express.static(__dirname + '/dashboard'));
-
-//homepage & other files
-app.use(serveStatic('dashboard', {'index': ['index.html', 'index.htm', 'default.html', 'default.htm'], 'dotfiles': 'ignore'}));
-app.get('/', function (req, res) {
-    res.redirect('/dashboard');
+runPreflight(config, function () {
+    startServer(config);
 });
 
-//expose uploaded files for download
-app.use('/downloads', express.static(__dirname + '/public/uploads'));
+function startServer(config) {
+    var express = require('express');
+    var serveStatic = require('serve-static');
+    var bodyParser = require('body-parser');
 
-//### start dashboard public APIs & server methods that generate HTML web content dynamically
-var multer  = require('multer');
-var storage = multer.diskStorage({
-    destination: function (req, file, cb) {
-      cb(null, 'public/uploads/');
-    },
-    filename: function (req, file, cb) {
-      cb(null, file.originalname + '_uploaded-at_' + Date.now() + '.csv');
+    var app = express();
+    app.use(bodyParser.json());
+
+    app.use('/dashboard', express.static(config.staticDir));
+
+    app.use(serveStatic(config.staticDir, {
+        'index': ['index.html', 'index.htm', 'default.html', 'default.htm'],
+        'dotfiles': 'ignore'
+    }));
+    app.get('/', function (req, res) {
+        res.redirect('/dashboard');
+    });
+
+    app.use('/downloads', express.static(config.uploadDir));
+
+    var multer = require('multer');
+    var storage = multer.diskStorage({
+        destination: function (req, file, cb) {
+            cb(null, config.uploadDir + path.sep);
+        },
+        filename: function (req, file, cb) {
+            cb(null, file.originalname + '_uploaded-at_' + Date.now() + '.csv');
+        }
+    });
+
+    function fileFilterFnc(req, file, cb) {
+        var ext = path.extname(file.originalname).toLowerCase().replace(/^\./, '');
+        if (config.allowedExtensions.indexOf(ext) === -1) {
+            return cb(new Error('File type not allowed: "' + ext
+                + '". Allowed extensions: '
+                + config.allowedExtensions.join(', ')));
+        }
+        cb(null, true);
     }
-});
 
-/*
-function fileFilterFnc (req, file, cb) {
-    //if file ends in ".csv", & has commas in the content?
-    cb(null, true);
-    //else
-    cb(null, false);
-}
-var upload = multer({ storage: storage, fileFilter: fileFilterFnc });
-*/
-var upload = multer({ storage: storage });
+    var upload = multer({
+        storage: storage,
+        limits: { fileSize: config.maxFileSize },
+        fileFilter: fileFilterFnc
+    });
 
-app.get('/api/csv', function (req, res) {
-    var fs = require('fs');
-    var csvFiles = [];
-    fs.readdir('public/uploads/', function(err, items) {
-        if (err) {
-            res.send(JSON.stringify([]));
-            return;
+    app.get('/api/csv', function (req, res) {
+        var csvFiles = [];
+        fs.readdir(config.uploadDir, function (err, items) {
+            if (err) {
+                fmt.printError('Failed to list upload dir: ' + err.message);
+                return res.status(500).send(JSON.stringify([]));
+            }
+            for (var i = 0; i < items.length; i++) {
+                csvFiles.push({ 'filename': items[i] });
+                if (config.verbose) console.log(items[i]);
+            }
+            res.send(JSON.stringify(csvFiles));
+        });
+    });
+
+    app.post('/api/csv', function (req, res, next) {
+        upload.single('csvfile')(req, res, function (err) {
+            if (err) {
+                var message = err && err.message ? err.message : 'Upload failed';
+                fmt.printError('Upload failed: ' + message);
+                return res.status(400).send(
+                    '<html><body><p>Upload failed: ' + message
+                    + '</p><p><a href="/dashboard/index.htm">Back</a></p></body></html>');
+            }
+            res.redirect('/dashboard/index.htm');
+        });
+    });
+
+    app.get('/api/csv/:filename', function (req, res) {
+        var filepath = path.join(config.uploadDir, path.basename(req.params.filename));
+        try {
+            var csvData = fs.readFileSync(filepath, 'utf8');
+            res.send(csvData);
+        } catch (err) {
+            fmt.printError('Problem reading/sending CSV: ' + err.message);
+            res.send('');
         }
-        var remaining = items.length;
-        if (remaining === 0) {
-            res.send(JSON.stringify([]));
-            return;
+    });
+
+    app.delete('/api/csv/:filename', function (req, res) {
+        var filepath = path.join(config.uploadDir, path.basename(req.params.filename));
+        try {
+            fs.unlinkSync(filepath);
+        } catch (err) {
+            fmt.printError('Failed to delete file ' + filepath + ': ' + err.message);
+            return res.status(500).send('[]');
         }
-        for(var i = 0; i < items.length; i++) {
-          (function(idx) {
-            var filepath = 'public/uploads/' + items[idx];
-            fs.stat(filepath, function(statErr, stats) {
-              if (statErr) {
-                csvFiles.push({'filename': items[idx], 'size': 0, 'mtime': 0});
-              } else {
-                csvFiles.push({
-                  'filename': items[idx],
-                  'size': stats.size,
-                  'mtime': stats.mtime.getTime()
+        res.send('[]');
+    });
+
+    process.on('SIGINT', function () {
+        console.log("Attempting graceful shutdown...");
+        process.exit();
+    });
+
+    var pkgPath = path.resolve(__dirname, 'package.json');
+    if (fs.existsSync(pkgPath)) {
+        var appInfo = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+        console.log("\n%s v%s dashboard", appInfo.name, appInfo.version);
+    }
+
+    if (config.verbose) {
+        console.log("\n[config] address      : %s", config.address);
+        console.log("[config] port         : %s", config.port);
+        console.log("[config] static dir   : %s", config.staticDir);
+        console.log("[config] upload dir   : %s", config.uploadDir);
+        console.log("[config] max file size: %d bytes (%d MB)",
+            config.maxFileSize, Math.round(config.maxFileSize / 1024 / 1024));
+        console.log("[config] allowed exts : %s", config.allowedExtensions.join(', '));
+    }
+
+    var server = app.listen(config.port, config.address, function () {
+        console.log("\nListening by default/provided IP/hostname at: http://%s:%s\n",
+            config.address, config.port);
+    });
+
+    server.on('error', function (err) {
+        fmt.printFatal('Server startup error after preflight: ' + err.message);
+        process.exit(1);
+    });
+
+    if (config.address != "0.0.0.0") {
+        try {
+            if (typeof os.hostname() !== 'undefined' && config.address != os.hostname()) {
+                dns.lookup(os.hostname(), function (err, address, family) {
+                    if (address != config.address) {
+                        var altServer = app.listen(config.port, address, function () {
+                            console.log(
+                                "\nListening by automatic hostname lookup & it's matching IP at:"
+                                + " http://%s:%s & http://%s:%s\n",
+                                os.hostname(), config.port, address, config.port);
+                        });
+                        altServer.on('error', function (err) {
+                            fmt.printError('Alt listener failed: ' + err.message);
+                        });
+                    }
                 });
-              }
-              remaining--;
-              if (remaining === 0) {
-                res.send(JSON.stringify(csvFiles));
-              }
-            });
-          })(i);
+            }
+        } catch (err) {
+            fmt.printError('DNS lookup failed: ' + err.message);
         }
-    });
-});
-
-app.post('/api/csv', upload.single('csvfile'), function (req, res) {
-    // req.file is the `csvfile` file
-    // req.body will hold the text fields, if there were any
-    //var result = {'uploadedFile': req.file.filename};
-  	//res.send(JSON.stringify(result));
-
-    /* we do a redirect to force browser client to "refresh" the dashboard
-     * upon upload completion to see the new CSV file in the list for selection
-     * since we're doing a form POST and not an AJAX call here
-     */
-    res.redirect('/dashboard/index.htm');
-});
-
-app.get('/api/csv/:filename', function (req, res) {
-    var fs = require('fs');
-    ///* works only for small files up to 100-200 MB
-    try{
-      var csvData = fs.readFileSync("public/uploads/"+req.params.filename, 'utf8');
-      res.send(csvData);
-    }catch(err){
-      //TODO - log file size for reference... 
-      console.log("Problem reading/sending CSV, might be too large filesize?, %s\n",err.message);
-      res.send(''); //let the client handle empty data when failed to parse large CSV
-    }
-    //*/
-    //for large files ~ 300+ MB, use these methods?
-    //see http://stackoverflow.com/questions/40166844/filesize-limit-in-reading-files-with-node-js-and-serving-output-as-http-response
-    /*
-    //var stats = fs.statSync(filepath);
-    //var fileSizeInBytes = stats["size"];
-    //res.setHeader('Content-Length', fileSizeInBytes);
-    //res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    const readable = fs.createReadStream("public/uploads/" + req.params.filename);
-    readable.on('data', function(chunk){
-      res.write(chunk);
-    });
-    readable.on('end', function(){
-      res.end();
-    });
-    */
-    /*
-    var filepath = "public/uploads/"+req.params.filename;
-    var stats = fs.statSync(filepath);
-    var fileSizeInBytes = stats["size"];
-    res.setHeader('Content-Length', fileSizeInBytes);
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    var stream = fs.createReadStream(filepath);
-    stream.pipe(res);
-    */
-});
-
-app.delete('/api/csv/:filename', function (req, res) {
-    var fs = require('fs');
-    fs.unlinkSync("public/uploads/"+req.params.filename);
-    res.send("[]");
-    /* up to the browser client / dashboard to do the refresh to show
-     * updated list of CSV files after deletion
-     */
-});  
-//### end APIs
-
-//finally server startup & shutdown procedures
-process.on('SIGINT', function() {
-    console.log("Attempting graceful shutdown...");
-    process.exit();
-});
-
-//get app & versioning info
-var appInfo = JSON.parse(fs.readFileSync('./package.json', 'utf8'));
-console.log("\n%s v%s dashboard", appInfo.name, appInfo.version);
-
-app.listen(argv.port, argv.address, function () {
-    console.log("\nListening by default/provided IP/hostname at: http://%s:%s\n", argv.address, argv.port);
-});
-
-if(argv.address != "0.0.0.0"){
-    try{
-	if(typeof os.hostname() !== 'undefined' && argv.address != os.hostname()){
-	    dns.lookup(os.hostname(), function(err,address,family){
-		if(address != argv.address){
-		    app.listen(argv.port, address, function(){
-			console.log("\nListening by automatic hostname lookup & it's matching IP at: http://%s:%s & http://%s:%s\n",os.hostname(),argv.port,address,argv.port);
-		    });
-		}
-	    });
-	}
-    }catch(err){
-        //no need to log anything here?
-        //console.log(err);
     }
 }
