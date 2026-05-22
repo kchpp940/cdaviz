@@ -1,6 +1,6 @@
 <html>
 <head>
-<title>Generic Data File Visualization Dashboard</title>
+<title>Generic CSV File Data Visualization Dashboard</title>
 <style>
 html, body {
     height: 100%;
@@ -30,37 +30,32 @@ html, body {
     width:400px;
     z-index:2
 }
-.opt-has-config::after {
-    content: " \2605";
-    color: #b8860b;
-}
 </style>
 <script src="lib/common.js" charset="utf-8"></script>
 <script src="//d3js.org/d3.v3.min.js" charset="utf-8"></script>
-<script src="lib/data_source.js" charset="utf-8"></script>
-<script src="lib/config_manager.js" charset="utf-8"></script>
-<script src="lib/multi_card.js" charset="utf-8"></script>
+<script>
+</script>
 </head>
 <body>
 <div id="nav">
   <div id="selectors">
     <select id="csv-selector">
-      <option>Select an existing data file...</option>
+      <option>Select an existing CSV file...</option>
     </select>
   </div>
   <p>
   <input id="start-btn" type="button" value="Start Visualization">
   </p>
   <p>
-  <input id="download-csv-btn" type="button" value="Download selected data file">
+  <input id="download-csv-btn" type="button" value="Download selected CSV file">
   </p>
   <p>
-  <input id="del-csv-btn" type="button" value="Delete selected data file">
+  <input id="del-csv-btn" type="button" value="Delete selected CSV file">
   </p>
   <p>
     <form id="form" action="/api/csv" method="POST" enctype="multipart/form-data">
-      Import/Upload a new data file (CSV / TSV / JSON):
-      <input type="file" name="csvfile" id="csvfile" accept=".csv,.tsv,.json">
+      Import/Upload a new CSV file:
+      <input type="file" name="csvfile" id="csvfile">
     </form>
   </p>
 </div>
@@ -73,35 +68,17 @@ csvSelector.addEventListener("change", trackSelection, false);
 document.getElementById('start-btn').addEventListener("click", startVisualization, false);
 document.getElementById('del-csv-btn').addEventListener("click", deleteCsv, false);
 document.getElementById('download-csv-btn').addEventListener("click", downloadCsv, false);
-document.getElementById("csvfile").addEventListener("change", function(evt) {
-    var input = evt.target;
-    if (!input.files || input.files.length === 0) return;
-    var file = input.files[0];
-    if (!DataSource.isAcceptedExtension(file.name)) {
-        alert("Unsupported file extension. Accepted: .csv, .tsv, .json");
-        input.value = '';
-        return;
-    }
+document.getElementById("csvfile").onchange = function() {
     document.getElementById("form").submit();
-}, false);
-
+};
 var selectedCsv = null;
 var discoveredCsvs = [];
-
-function typeLabel(type) {
-  switch(type) {
-    case 'csv': return '[CSV]';
-    case 'tsv': return '[TSV]';
-    case 'json': return '[JSON]';
-    default: return '[???]';
-  }
-}
 
 function loadExistingCsvFiles(){
   var dataUrl = getBaseUrl() + "/api/csv";
   d3.json(dataUrl, function(error, data) {
     if (error){
-      alert("Failed to fetch list of data files on the server. Is network down? Otherwise, server issue.");
+      alert("Failed to fetch list of CSV files on the server. Is network down? Otherwise, server issue.");
       return console.log(error);
     }
     discoveredCsvs = data;
@@ -112,20 +89,10 @@ function loadExistingCsvFiles(){
 loadExistingCsvFiles();
 
 function createCsvList(csvs){
-  var knownConfigs = {};
-  try {
-    var saved = ConfigManager.list();
-    for (var i = 0; i < saved.length; i++) knownConfigs[saved[i]] = true;
-  } catch (e) { }
   for(var i = 0; i < csvs.length; i++){
     var opt = document.createElement("option");
     opt.setAttribute("value",csvs[i].filename);
-    var label = typeLabel(csvs[i].type) + " " + csvs[i].filename;
-    if (knownConfigs[csvs[i].filename]) {
-      label += " \u2605";
-      opt.className = 'opt-has-config';
-    }
-    opt.innerHTML = label;
+    opt.innerHTML = csvs[i].filename;
     csvSelector.appendChild(opt);
   }
 }
@@ -137,7 +104,7 @@ function trackSelection(evt){
 
 function startVisualization(){
   if(selectedCsv == null){
-    alert("No data file selected.");
+    alert("No CSV file selected.");
     return;
   }
   document.getElementById('main_iframe').src = "csv_dashboard.htm";
@@ -150,7 +117,7 @@ function deleteCsv(){
   http.onreadystatechange = function() {
     if(http.readyState == 4){
       if(http.status == 200){
-        try { ConfigManager.remove(selectedCsv); } catch (e) { }
+        //console.log(selectedCsv+" deleted successfully");
         location.reload(true);
       }else{
         console.log(http.status+": "+http.responseText);

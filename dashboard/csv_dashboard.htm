@@ -49,9 +49,6 @@ circle {
 <script src="//d3js.org/d3.v3.min.js" charset="utf-8"></script>
 <script src="lib/d3.legend.js"></script>
 <script src="//cdn.jsdelivr.net/jstat/1.5.2/jstat.min.js"></script>
-<script src="lib/data_source.js" charset="utf-8"></script>
-<script src="lib/config_manager.js" charset="utf-8"></script>
-<script src="lib/multi_card.js" charset="utf-8"></script>
 <script src="lib/generic_histogram.js" charset="utf-8"></script>
 <script src="lib/generic_table.js" charset="utf-8"></script>
 <script src="lib/generic_timeseries.js" charset="utf-8"></script>
@@ -94,7 +91,6 @@ circle {
           <option value="histogram">histogram</option>
           <option value="table">table</option>
           <option value="trendplot">Trends plot (of x/y line/scatter plot)</option>
-          <option value="multicard">Multi-card dashboard</option>
         </select>
     	</div>&nbsp;&nbsp;&nbsp;
       <div class="middle">Step 2:
@@ -132,7 +128,6 @@ var note = document.getElementById('note');
 var whiteboard = document.getElementById('whiteboard');
 document.getElementById('render-btn').addEventListener("click", renderVisualization, false);
 var csvData = null;
-var loadResult = null;
 var selectedCsv = localStorage.getItem("selectedCsv");
 var tsFormatter = document.getElementById("ts-format-selector");
 tsFormatter.addEventListener("change", updateTsFormat, false);
@@ -146,76 +141,20 @@ settings.yAxisLabel = "Value";
 
 function getCsvData(){
   if(selectedCsv == null){
-    alert("Selected data file not found in cache, dashboard problem. Do you have HTML5 support for local storage?");
+    alert("Selected CSV file not found in cache, dashboard problem. Do you have HTML5 support for local storage?");
     return;
   }
-  note.innerHTML = "NOTE: depending on data filesize, it may take a while for the data to load and the UI interaction to work properly. You will be notified on load completion.";
+  note.innerHTML = "NOTE: depending on CSV filesize, it may take a while for the data to load and the UI interaction to work properly. You will be notified on load completion.";
   var dataUrl = getBaseUrl() + "/api/csv/" + selectedCsv;
-  DataSource.parseFromUrl(dataUrl, function(ds, err) {
-    if (err || !ds) {
-      alert("Failed to fetch data from selected data file on the server. Is network down? Otherwise, server issue.");
-      note.innerHTML = "";
-      return console.log(err || ds);
+  d3.csv(dataUrl, function(error, data) {
+    if (error){
+      alert("Failed to fetch data from selected CSV file on the server. Is network down? Otherwise, server issue.");
+      return console.log(error);
     }
-    if (ds.error) {
-      alert("Failed to parse data file: " + ds.error);
-      note.innerHTML = "";
-      return;
-    }
-    var savedConfig = ConfigManager.load(ds.filename);
-    loadResult = new CsvLoadResult(ds, savedConfig);
-    if (!loadResult.ok) {
-      alert("No data rows found in the selected file.");
-      note.innerHTML = "";
-      return;
-    }
-    csvData = loadResult.getRows();
-    if (savedConfig) restoreConfig(savedConfig);
+    csvData = data;
     updateParamList();
-    note.innerHTML = "NOTE: Data has been fully loaded.";
+    note.innerHTML = "NOTE: CSV data has been fully loaded.";
   });
-}
-
-function restoreConfig(cfg) {
-  if (!cfg) return;
-  if (cfg.visualization) {
-    for (var i = 0; i < visualSelector.options.length; i++) {
-      if (visualSelector.options[i].value === cfg.visualization) {
-        visualSelector.selectedIndex = i;
-        break;
-      }
-    }
-  }
-  if (cfg.binSize != null) document.getElementById('bin-size').value = cfg.binSize;
-  if (cfg.minBin != null) document.getElementById('min-bin-x').value = cfg.minBin;
-  if (cfg.maxBin != null) document.getElementById('max-bin-x').value = cfg.maxBin;
-  if (cfg.tsFormat) {
-    for (var i = 0; i < tsFormatter.options.length; i++) {
-      if (tsFormatter.options[i].value === cfg.tsFormat) {
-        tsFormatter.selectedIndex = i;
-        break;
-      }
-    }
-    tsFormat = cfg.tsFormat === 'custom' ? (cfg.tsFormatCustom || '') : cfg.tsFormat;
-  }
-}
-
-function saveCurrentConfig() {
-  if (!loadResult || !loadResult.source) return;
-  var cfg = {
-    visualization: visualSelector.selectedOptions[0] ? visualSelector.selectedOptions[0].value : null,
-    binSize: document.getElementById('bin-size').value,
-    minBin: document.getElementById('min-bin-x').value,
-    maxBin: document.getElementById('max-bin-x').value,
-    tsFormat: tsFormatter.selectedOptions[0] ? tsFormatter.selectedOptions[0].value : 'seconds',
-    tsFormatCustom: tsFormat,
-    tsField: tsSelector.selectedOptions[0] ? tsSelector.selectedOptions[0].value : null,
-    dataFields: []
-  };
-  for (var i = 0; i < paramSelector.selectedOptions.length; i++) {
-    cfg.dataFields.push(paramSelector.selectedOptions[i].value);
-  }
-  ConfigManager.save(loadResult.source.filename, cfg);
 }
 
 function updateParamList(){
@@ -271,7 +210,7 @@ function renderVisualization(){
 
   clearCanvasForNewVisual();
 
-  note.innerHTML = "NOTE: depending on amount of data, it may take a while for the visualization to render, please be patient.";
+  note.innerHTML = "NOTE: depending on amount of CSV data, it may take a while for the visualization to render, please be patient.";
 
   var selectedCsvTsField = null, selectedCsvDataFields = [];
 
@@ -280,28 +219,19 @@ function renderVisualization(){
     return;
   }
 
-  var vizType = visualSelector.selectedOptions[0].value;
-
-  if(paramSelector.selectedOptions.length == 0 && vizType !== 'multicard' && vizType !== 'table'){
+  if(paramSelector.selectedOptions.length == 0){
     alert("You didn't select data parameter(s) to visualize for");
     return;
   }
 
   for(var i = 0; i < paramSelector.selectedOptions.length; i++){
-    var val = paramSelector.selectedOptions[i].value;
-    if (val !== 'default-opt') selectedCsvDataFields.push(val);
+    selectedCsvDataFields.push(paramSelector.selectedOptions[i].value);
   }
-
-  saveCurrentConfig();
 
   settings.xAxisLabel = "Some Value";
 
-  switch(vizType){
+  switch(visualSelector.selectedOptions[0].value){
     case "histogram":
-      if (selectedCsvDataFields.length === 0) {
-        alert("You didn't select data parameter(s) to visualize for");
-        return;
-      }
       //we only visualize one parameter for histograms, so preprocess data then render
       var histogramData = [];
       for(var i = 0; i < csvData.length; i++){
@@ -319,7 +249,7 @@ function renderVisualization(){
       note.innerHTML = "";
       break;
     case "trendplot":
-      if(tsSelector.selectedOptions.length == 0 || tsSelector.selectedOptions[0].value === 'default-opt'){
+      if(tsSelector.selectedOptions.length == 0){
         alert("You didn't select a field to use as x-axis for plots");
         return;
       }else{
@@ -327,24 +257,10 @@ function renderVisualization(){
         note.innerHTML = "";
       }
       break;
-    case "multicard":
-      var cards = MultiCard.getDefaultCards();
-      MultiCard.buildLayout("whiteboard", cards);
-      var options = {
-        timestampField: tsSelector.selectedOptions[0] && tsSelector.selectedOptions[0].value !== 'default-opt' ? tsSelector.selectedOptions[0].value : null,
-        dataFields: selectedCsvDataFields.length > 0 ? selectedCsvDataFields : null,
-        tsFormat: tsFormat,
-        binSize: parseInt(document.getElementById('bin-size').value),
-        minBin: parseInt(document.getElementById('min-bin-x').value),
-        maxBin: parseInt(document.getElementById('max-bin-x').value)
-      };
-      MultiCard.renderAll(loadResult, cards, options);
-      note.innerHTML = "";
-      break;
     case "timeseries":
     default:
       settings.xAxisLabel = "Time";
-      if(tsSelector.selectedOptions.length == 0 || tsSelector.selectedOptions[0].value === 'default-opt'){
+      if(tsSelector.selectedOptions.length == 0){
         alert("You didn't select a timestamp field to use as x-axis for time series");
         return;
       }else{
@@ -367,7 +283,7 @@ function updateTsFormat(){
       alert("Warning: you cancelled the operation, please select the desired timestamp format again before proceeding or we'll assume you want default ISO8601: %Y-%m-%dT%H:%M:%S.%LZ");
     } 
   }else{
-    tsFormat = tsFormatter.selectedOptions[0].value;
+    tstFormat = tsFormatter.selectedOptions[0].value;
   }
 }
 
