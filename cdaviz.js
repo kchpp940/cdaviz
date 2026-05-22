@@ -71,9 +71,51 @@ var upload = multer({ storage: storage });
 app.get('/api/csv', function (req, res) {
     var fs = require('fs');
     var csvFiles = [];
+    var MAX_FILE_SIZE = 100 * 1024 * 1024;
     fs.readdir('public/uploads/', function(err, items) {
         for(var i = 0; i < items.length; i++) {
-          csvFiles.push({'filename': items[i]});
+          var filepath = 'public/uploads/' + items[i];
+          var fileSize = 0;
+          var tooLarge = false;
+          var loadStatus = 'ok';
+          var loadError = null;
+          try{
+            var stats = fs.statSync(filepath);
+            fileSize = stats.size;
+            tooLarge = fileSize > MAX_FILE_SIZE;
+            if(tooLarge){
+              loadStatus = 'too_large';
+              loadError = {
+                error: 'file_too_large',
+                message: '文件过大，无法读取',
+                fileSize: fileSize,
+                maxSize: MAX_FILE_SIZE,
+                filename: items[i]
+              };
+            }else if(fileSize === 0){
+              loadStatus = 'empty';
+              loadError = {
+                error: 'empty_file',
+                message: 'CSV文件内容为空',
+                filename: items[i]
+              };
+            }
+          }catch(e){
+            loadStatus = 'error';
+            loadError = {
+              error: 'file_not_found',
+              message: '文件不存在或无法访问',
+              filename: items[i]
+            };
+          }
+          csvFiles.push({
+            'filename': items[i],
+            'size': fileSize,
+            'tooLarge': tooLarge,
+            'maxSize': MAX_FILE_SIZE,
+            'loadStatus': loadStatus,
+            'loadError': loadError
+          });
           //if(argv.verbose) console.log(items[i]);
         }
       res.send(JSON.stringify(csvFiles));
@@ -95,14 +137,52 @@ app.post('/api/csv', upload.single('csvfile'), function (req, res) {
 
 app.get('/api/csv/:filename', function (req, res) {
     var fs = require('fs');
-    ///* works only for small files up to 100-200 MB
+    var filepath = "public/uploads/"+req.params.filename;
+    var MAX_FILE_SIZE = 100 * 1024 * 1024;
     try{
-      var csvData = fs.readFileSync("public/uploads/"+req.params.filename, 'utf8');
+      var stats = fs.statSync(filepath);
+      var fileSizeInBytes = stats["size"];
+      if(fileSizeInBytes > MAX_FILE_SIZE){
+        console.log("CSV file too large: %s bytes, filename: %s", fileSizeInBytes, req.params.filename);
+        res.status(413).json({
+          error: 'file_too_large',
+          message: '文件过大，无法读取',
+          fileSize: fileSizeInBytes,
+          maxSize: MAX_FILE_SIZE,
+          filename: req.params.filename
+        });
+        return;
+      }
+      var csvData = fs.readFileSync(filepath, 'utf8');
+      if(!csvData || csvData.trim() === ''){
+        res.status(422).json({
+          error: 'empty_file',
+          message: 'CSV文件内容为空',
+          filename: req.params.filename
+        });
+        return;
+      }
       res.send(csvData);
     }catch(err){
-      //TODO - log file size for reference... 
-      console.log("Problem reading/sending CSV, might be too large filesize?, %s\n",err.message);
-      res.send(''); //let the client handle empty data when failed to parse large CSV
+      console.log("Problem reading/sending CSV: %s, filename: %s\n", err.message, req.params.filename);
+      var errorType = 'read_error';
+      var errorMessage = '文件读取失败';
+      var statusCode = 500;
+      if(err.code === 'ENOENT'){
+        errorType = 'file_not_found';
+        errorMessage = '文件不存在';
+        statusCode = 404;
+      }else if(err.message.indexOf('memory') !== -1 || err.message.indexOf('heap') !== -1){
+        errorType = 'memory_error';
+        errorMessage = '内存不足，无法读取大文件';
+        statusCode = 507;
+      }
+      res.status(statusCode).json({
+        error: errorType,
+        message: errorMessage,
+        details: err.message,
+        filename: req.params.filename
+      });
     }
     //*/
     //for large files ~ 300+ MB, use these methods?

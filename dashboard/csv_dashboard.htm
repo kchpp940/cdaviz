@@ -129,7 +129,7 @@ var whiteboard = document.getElementById('whiteboard');
 document.getElementById('render-btn').addEventListener("click", renderVisualization, false);
 var csvData = null;
 var selectedCsv = localStorage.getItem("selectedCsv");
-var tsFormatter = document.getElementById("ts-format-selector");
+var tsFormatter = document.getElementById('ts-format-selector');
 tsFormatter.addEventListener("change", updateTsFormat, false);
 var tsFormat = "seconds";
 
@@ -138,30 +138,173 @@ settings.width = null;
 settings.height = null;
 settings.xAxisLabel = "Time";
 settings.yAxisLabel = "Value";
-settings.regressionTypes = ["linear", "polynomial", "exponential", "power", "logarithmic"];
+
+function showErrorState(errorInfo){
+  FileLoadStatus.setError(selectedCsv, errorInfo);
+  
+  note.style.color = 'red';
+  note.innerHTML = "错误: " + formatErrorDisplay(errorInfo);
+  
+  visualSelector.disabled = true;
+  paramSelector.disabled = true;
+  tsSelector.disabled = true;
+  tsFormatter.disabled = true;
+  document.getElementById('render-btn').disabled = true;
+  document.getElementById('min-bin-x').disabled = true;
+  document.getElementById('max-bin-x').disabled = true;
+  document.getElementById('bin-size').disabled = true;
+  
+  visualSelector.style.opacity = '0.5';
+  paramSelector.style.opacity = '0.5';
+  tsSelector.style.opacity = '0.5';
+  tsFormatter.style.opacity = '0.5';
+  document.getElementById('render-btn').style.opacity = '0.5';
+  
+  clearCanvasForNewVisual();
+  var errorDiv = document.createElement('div');
+  errorDiv.style.padding = '20px';
+  errorDiv.style.border = '2px solid #ff0000';
+  errorDiv.style.margin = '20px';
+  errorDiv.style.backgroundColor = '#ffe6e6';
+  errorDiv.innerHTML = '<h3 style="color: red;">CSV 文件加载失败</h3>' +
+    '<p><strong>错误类型:</strong> ' + errorInfo.error + '</p>' +
+    '<p><strong>错误信息:</strong> ' + errorInfo.message + '</p>' +
+    (errorInfo.filename ? '<p><strong>文件名:</strong> ' + errorInfo.filename + '</p>' : '') +
+    (errorInfo.fileSize ? '<p><strong>文件大小:</strong> ' + formatFileSize(errorInfo.fileSize) + '</p>' : '') +
+    (errorInfo.maxSize ? '<p><strong>最大支持:</strong> ' + formatFileSize(errorInfo.maxSize) + '</p>' : '') +
+    (errorInfo.details ? '<p><strong>详细信息:</strong> ' + errorInfo.details + '</p>' : '');
+  whiteboard.appendChild(errorDiv);
+}
 
 function getCsvData(){
   if(selectedCsv == null){
     alert("Selected CSV file not found in cache, dashboard problem. Do you have HTML5 support for local storage?");
     return;
   }
+  
+  FileLoadStatus.clearLoadStatus(selectedCsv);
+  
+  var fileInfoStr = localStorage.getItem("selectedCsvInfo");
+  if(fileInfoStr){
+    try{
+      var fileInfo = JSON.parse(fileInfoStr);
+      if(fileInfo && fileInfo.tooLarge){
+        handleLoadError(ERROR_TYPES.FILE_TOO_LARGE, {
+          filename: fileInfo.filename,
+          fileSize: fileInfo.size,
+          maxSize: fileInfo.maxSize
+        });
+        return;
+      }
+    }catch(e){}
+  }
+  
+  note.style.color = 'red';
   note.innerHTML = "NOTE: depending on CSV filesize, it may take a while for the data to load and the UI interaction to work properly. You will be notified on load completion.";
-  var dataUrl = getBaseUrl() + "/api/csv/" + selectedCsv;
-  d3.csv(dataUrl, function(error, data) {
-    if (error){
-      alert("Failed to fetch data from selected CSV file on the server. Is network down? Otherwise, server issue.");
-      return console.log(error);
+  var dataUrl = getBaseUrl() + "/api/csv/" + encodeURIComponent(selectedCsv);
+  
+  var xhr = new XMLHttpRequest();
+  xhr.open('GET', dataUrl, true);
+  xhr.onreadystatechange = function() {
+    if(xhr.readyState === 4){
+      if(xhr.status >= 200 && xhr.status < 300){
+        var contentType = xhr.getResponseHeader('Content-Type');
+        if(contentType && contentType.indexOf('application/json') !== -1){
+          try{
+            var serverError = JSON.parse(xhr.responseText);
+            handleLoadError(serverError.error || ERROR_TYPES.UNKNOWN_ERROR, {
+              filename: serverError.filename || selectedCsv,
+              fileSize: serverError.fileSize,
+              maxSize: serverError.maxSize,
+              details: serverError.details,
+              statusCode: xhr.status
+            });
+          }catch(e){
+            parseAndLoadCsv(xhr.responseText);
+          }
+        }else{
+          parseAndLoadCsv(xhr.responseText);
+        }
+      }else{
+        var errorType = ERROR_TYPES.UNKNOWN_ERROR;
+        var options = {
+          filename: selectedCsv,
+          statusCode: xhr.status
+        };
+        try{
+          var parsed = JSON.parse(xhr.responseText);
+          if(parsed && parsed.error){
+            errorType = parsed.error;
+            options.filename = parsed.filename || selectedCsv;
+            options.fileSize = parsed.fileSize;
+            options.maxSize = parsed.maxSize;
+            options.details = parsed.details;
+          }
+        }catch(e){}
+        console.log("CSV load error: ", xhr.status, xhr.responseText);
+        handleLoadError(errorType, options);
+      }
     }
+  };
+  xhr.onerror = function() {
+    handleLoadError(ERROR_TYPES.NETWORK_ERROR, {
+      filename: selectedCsv
+    });
+  };
+  xhr.send();
+}
+
+function parseAndLoadCsv(csvText){
+  if(!csvText || csvText.trim() === ''){
+    handleLoadError(ERROR_TYPES.EMPTY_RESPONSE, {
+      filename: selectedCsv
+    });
+    return;
+  }
+  try{
+    var data = d3.csv.parse(csvText);
+    if(!data || data.length === 0){
+      handleLoadError(ERROR_TYPES.NO_DATA, {
+        filename: selectedCsv
+      });
+      return;
+    }
+    if(!data[0] || Object.keys(data[0]).length === 0){
+      handleLoadError(ERROR_TYPES.NO_HEADER, {
+        filename: selectedCsv
+      });
+      return;
+    }
+    CsvLoadResult.setSuccess(data, selectedCsv);
     csvData = data;
+    note.style.color = 'red';
     updateParamList();
     note.innerHTML = "NOTE: CSV data has been fully loaded.";
-  });
+  }catch(e){
+    console.log("CSV parse error:", e);
+    handleLoadError(ERROR_TYPES.PARSE_ERROR, {
+      details: e.message,
+      filename: selectedCsv
+    });
+  }
 }
 
 function updateParamList(){
+  if(!CsvLoadResult.ok || !CsvLoadResult.data || CsvLoadResult.data.length === 0){
+    handleLoadError(ERROR_TYPES.NO_DATA, {
+      filename: selectedCsv
+    });
+    return;
+  }
+  if(!CsvLoadResult.data[0] || Object.keys(CsvLoadResult.data[0]).length === 0){
+    handleLoadError(ERROR_TYPES.NO_HEADER, {
+      filename: selectedCsv
+    });
+    return;
+  }
   resetParamFieldsState();
 
-  for(var field in csvData[0]){
+  for(var field in CsvLoadResult.data[0]){
 
     /* For now, don't bother with checking which fields are timestamps
      * and just add all to list, hoping user smart enough to decide on their own.
@@ -208,9 +351,19 @@ function resetParamFieldsState(){
 }
 
 function renderVisualization(){
+  if(!CsvLoadResult.ok || !CsvLoadResult.data || CsvLoadResult.data.length === 0){
+    var errorInfo = CsvLoadResult.getErrorInfo();
+    if(errorInfo && errorInfo.message){
+      alert("CSV数据加载失败: " + errorInfo.message + "。请先选择有效的CSV文件。");
+    }else{
+      alert("CSV数据未加载或为空，无法渲染可视化。请先选择有效的CSV文件。");
+    }
+    return;
+  }
 
   clearCanvasForNewVisual();
 
+  note.style.color = 'red';
   note.innerHTML = "NOTE: depending on amount of CSV data, it may take a while for the visualization to render, please be patient.";
 
   var selectedCsvTsField = null, selectedCsvDataFields = [];
@@ -235,8 +388,8 @@ function renderVisualization(){
     case "histogram":
       //we only visualize one parameter for histograms, so preprocess data then render
       var histogramData = [];
-      for(var i = 0; i < csvData.length; i++){
-        histogramData.push(csvData[i][selectedCsvDataFields[0]])
+      for(var i = 0; i < CsvLoadResult.data.length; i++){
+        histogramData.push(CsvLoadResult.data[i][selectedCsvDataFields[0]])
       }
       var binSize = parseInt(document.getElementById('bin-size').value);
       var domain = {'min': 0, 'max': 0};
@@ -246,7 +399,7 @@ function renderVisualization(){
       note.innerHTML = "";
       break;
     case "table":
-      renderGenericTable("whiteboard",csvData,selectedCsvDataFields);
+      renderGenericTable("whiteboard",CsvLoadResult.data,selectedCsvDataFields);
       note.innerHTML = "";
       break;
     case "trendplot":
@@ -254,7 +407,7 @@ function renderVisualization(){
         alert("You didn't select a field to use as x-axis for plots");
         return;
       }else{
-        renderGenericTrendplot("whiteboard",csvData,tsSelector.selectedOptions[0].value,selectedCsvDataFields,settings);
+        renderGenericTrendplot("whiteboard",CsvLoadResult.data,tsSelector.selectedOptions[0].value,selectedCsvDataFields,settings);
         note.innerHTML = "";
       }
       break;
@@ -265,7 +418,7 @@ function renderVisualization(){
         alert("You didn't select a timestamp field to use as x-axis for time series");
         return;
       }else{
-        renderGenericTimeseries("whiteboard",csvData,tsSelector.selectedOptions[0].value,selectedCsvDataFields,tsFormat,settings);
+        renderGenericTimeseries("whiteboard",CsvLoadResult.data,tsSelector.selectedOptions[0].value,selectedCsvDataFields,tsFormat,settings);
         note.innerHTML = "";
       }
   }
