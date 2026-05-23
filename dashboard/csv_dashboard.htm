@@ -32,7 +32,7 @@
 }
 
 .main text {
-    font: 10px sans-serif;	
+    font: 10px sans-serif;    
 }
 
 .axis line, .axis path {
@@ -59,23 +59,23 @@ circle {
 <div class="header">
   <div class="table">
     <div class="row">
-    	<div class="left">
+        <div class="left">
         <span class="menu-labels">Histogram only parameters:
         </span>
-    	</div>&nbsp;&nbsp;&nbsp;
+        </div>&nbsp;&nbsp;&nbsp;
       <div class="middle">
         <span>Min value for bins, x-axis: &nbsp;</span>
         <input id="min-bin-x" type="text" size="5" value="0"></input>
-    	</div>&nbsp;&nbsp;&nbsp;
+        </div>&nbsp;&nbsp;&nbsp;
       <div class="middle">
         <span>Max value for bins, x-axis: &nbsp;</span>
         <input id="max-bin-x" type="text" size="5" value="10"></input>
-    	</div>&nbsp;&nbsp;&nbsp;
+        </div>&nbsp;&nbsp;&nbsp;
       <div class="right">
         <span># of bins: &nbsp;</span>
         <input id="bin-size" type="text" size="3" value="10"></input>
-    	</div>&nbsp;&nbsp;&nbsp;
-  	</div>
+        </div>&nbsp;&nbsp;&nbsp;
+      </div>
     <br/>
   </div>
   <div class="table">
@@ -83,8 +83,8 @@ circle {
       <div class="left">
         <span class="menu-labels">Common parameters:
         </span>
-    	</div>&nbsp;&nbsp;&nbsp;
-    	<div class="middle">Step 1:
+        </div>&nbsp;&nbsp;&nbsp;
+        <div class="middle">Step 1:
         <select id="visualization-selector">
           <option value="default-opt">Which visualization?</option>
           <option value="timeseries" selected>timeseries</option>
@@ -92,17 +92,17 @@ circle {
           <option value="table">table</option>
           <option value="trendplot">Trends plot (of x/y line/scatter plot)</option>
         </select>
-    	</div>&nbsp;&nbsp;&nbsp;
+        </div>&nbsp;&nbsp;&nbsp;
       <div class="middle">Step 2:
         <select id="data-param-selector">
           <option value="default-opt">Which parameters?</option>
         </select>
-    	</div>&nbsp;&nbsp;&nbsp;
+        </div>&nbsp;&nbsp;&nbsp;
       <div class="middle">Step 2b (timeseries, trend, x/y plots only):
         <select id="ts-param-selector">
           <option value="default-opt">Which parameter as timestamp or x?</option>
         </select>
-    	</div>&nbsp;&nbsp;&nbsp;
+        </div>&nbsp;&nbsp;&nbsp;
       <div class="middle">Step 2c (timeseries only):
         <select id="ts-format-selector">
           <option value="default-opt">What timestamp format?</option>
@@ -110,11 +110,11 @@ circle {
           <option value="ms">milliseconds since epoch</option>
           <option value="custom">custom date format (defaults to ISO8601)</option>
         </select>
-    	</div>&nbsp;&nbsp;&nbsp;
+        </div>&nbsp;&nbsp;&nbsp;
       <div class="right">Step 3:
         <input id="render-btn" type="button" value="Render visualization"></input>
-    	</div>
-  	</div>
+        </div>
+      </div>
   </div>
 </div>
 <p id="note" style="font-weight: bold; color: red;"></p>
