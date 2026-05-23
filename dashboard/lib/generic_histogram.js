@@ -1,5 +1,4 @@
 //based off http://bl.ocks.org/jltran/bcd2a30fd9c08f8b9f87
-declareDashboardScript("generic_histogram.js");
 
 //Define general dimensions
 var histogramSizing = {'margins': {}, 'width': 0, 'height': 0};

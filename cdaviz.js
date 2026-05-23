@@ -10,6 +10,8 @@ var express = require('express');
 var serveStatic = require('serve-static');
 var bodyParser = require('body-parser');
 
+var UploadsManager = require('./uploads-manager');
+
 var argv = require('yargs')
     .usage('Usage: $0 [options]')
     .example('$0 -p 8080', 'start server listening on port 8080')
@@ -34,6 +36,30 @@ app.use(bodyParser.json()); // for parsing application/json
 
 //app.use(bodyParser.urlencoded({ extended: true })); // for parsing application/x-www-form-urlencoded
 
+//### public/uploads lifecycle — delegated to UploadsManager
+//
+// All uploads directory management (init / list / read / delete / prune
+// are handled by the UploadsManager module.
+// An on-disk JSON index at public/uploads/.uploads-index.json
+// tracks every user upload, so sample files shipped with the repo
+// and user uploads are distinguishable without filename heuristics.
+// on filename markers.
+//
+// Startup:
+//   - uploadsManager.startup() ensures the directory and loads the index
+//
+// Request-time:
+//   - POST /api/csv        -> multer writes, then manager registers
+//   - GET  /api/csv        -> manager.listAll()
+//   - GET  /api/csv/:name  -> manager.readFile()
+//   - DELETE /api/csv/:name-> manager.deleteFile()
+
+var uploadsManager = new UploadsManager(
+    path.join(__dirname, 'public', 'uploads'),
+    { verbose: argv.verbose }
+);
+uploadsManager.startup();
+
 //serve client side dashboard pages that make AJAX calls to this server
 app.use('/dashboard', express.static(__dirname + '/dashboard'));
 
@@ -44,16 +70,16 @@ app.get('/', function (req, res) {
 });
 
 //expose uploaded files for download
-app.use('/downloads', express.static(__dirname + '/public/uploads'));
+app.use('/downloads', express.static(uploadsManager.uploadsDir));
 
 //### start dashboard public APIs & server methods that generate HTML web content dynamically
 var multer  = require('multer');
 var storage = multer.diskStorage({
     destination: function (req, file, cb) {
-      cb(null, 'public/uploads/');
+      cb(null, uploadsManager.uploadsDir);
     },
     filename: function (req, file, cb) {
-      cb(null, file.originalname + '_uploaded-at_' + Date.now() + '.csv');
+      cb(null, uploadsManager.makeStoredName(file.originalname));
     }
 });
 
@@ -69,22 +95,19 @@ var upload = multer({ storage: storage, fileFilter: fileFilterFnc });
 var upload = multer({ storage: storage });
 
 app.get('/api/csv', function (req, res) {
-    var fs = require('fs');
-    var csvFiles = [];
-    fs.readdir('public/uploads/', function(err, items) {
-        for(var i = 0; i < items.length; i++) {
-          csvFiles.push({'filename': items[i]});
-          //if(argv.verbose) console.log(items[i]);
-        }
-      res.send(JSON.stringify(csvFiles));
-    });
+    res.send(JSON.stringify(uploadsManager.listAllWithClassification()));
 });
 
 app.post('/api/csv', upload.single('csvfile'), function (req, res) {
     // req.file is the `csvfile` file
     // req.body will hold the text fields, if there were any
-    //var result = {'uploadedFile': req.file.filename};
-  	//res.send(JSON.stringify(result));
+    if (req.file) {
+        uploadsManager.registerUpload(req.file.filename, {
+            originalName: req.file.originalname,
+            uploadedAt: Date.now(),
+            size: req.file.size
+        });
+    }
 
     /* we do a redirect to force browser client to "refresh" the dashboard
      * upon upload completion to see the new CSV file in the list for selection
@@ -94,51 +117,17 @@ app.post('/api/csv', upload.single('csvfile'), function (req, res) {
 });
 
 app.get('/api/csv/:filename', function (req, res) {
-    var fs = require('fs');
-    ///* works only for small files up to 100-200 MB
-    try{
-      var csvData = fs.readFileSync("public/uploads/"+req.params.filename, 'utf8');
-      res.send(csvData);
-    }catch(err){
-      //TODO - log file size for reference... 
-      console.log("Problem reading/sending CSV, might be too large filesize?, %s\n",err.message);
-      res.send(''); //let the client handle empty data when failed to parse large CSV
-    }
-    //*/
-    //for large files ~ 300+ MB, use these methods?
-    //see http://stackoverflow.com/questions/40166844/filesize-limit-in-reading-files-with-node-js-and-serving-output-as-http-response
-    /*
-    //var stats = fs.statSync(filepath);
-    //var fileSizeInBytes = stats["size"];
-    //res.setHeader('Content-Length', fileSizeInBytes);
-    //res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    const readable = fs.createReadStream("public/uploads/" + req.params.filename);
-    readable.on('data', function(chunk){
-      res.write(chunk);
-    });
-    readable.on('end', function(){
-      res.end();
-    });
-    */
-    /*
-    var filepath = "public/uploads/"+req.params.filename;
-    var stats = fs.statSync(filepath);
-    var fileSizeInBytes = stats["size"];
-    res.setHeader('Content-Length', fileSizeInBytes);
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    var stream = fs.createReadStream(filepath);
-    stream.pipe(res);
-    */
+    var result = uploadsManager.readFile(req.params.filename);
+    res.status(result.status).send(result.data || '');
 });
 
 app.delete('/api/csv/:filename', function (req, res) {
-    var fs = require('fs');
-    fs.unlinkSync("public/uploads/"+req.params.filename);
-    res.send("[]");
+    var result = uploadsManager.deleteFile(req.params.filename);
+    res.status(result.status).send(JSON.stringify({ reason: result.reason }));
     /* up to the browser client / dashboard to do the refresh to show
      * updated list of CSV files after deletion
      */
-});  
+});
 //### end APIs
 
 //finally server startup & shutdown procedures
@@ -171,3 +160,5 @@ if(argv.address != "0.0.0.0"){
         //console.log(err);
     }
 }
+
+module.exports = uploadsManager;

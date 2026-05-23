@@ -2,7 +2,6 @@
 //http://www.d3noob.org/2013/02/add-html-table-to-your-d3js-graph.html
 //http://bl.ocks.org/d3noob/473f0cf66196a008cf99
 //http://stackoverflow.com/questions/9268645/creating-a-table-linked-to-a-csv-file
-declareDashboardScript("generic_table.js");
 
 var tableStyle = "font: 10px sans-serif;";
 
