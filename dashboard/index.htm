@@ -28,8 +28,24 @@ html, body {
     top:0px;
     bottom:0px;
     width:400px;
-    z-index:2
+    z-index:2;
+    overflow-y:auto;
 }
+#csv-list { list-style:none; margin:0; padding:0; }
+#csv-list li { padding:4px 6px; border-bottom:1px solid #7a92ad; cursor:pointer; font-size:13px; }
+#csv-list li.selected { background:#c8d7e8; }
+#csv-list li.status-ok { color:#111; }
+#csv-list li.status-warn { color:#6b5800; background:#f3e8b0; }
+#csv-list li.status-warn.selected { background:#e6d47a; }
+#csv-list li.status-bad { color:#a00000; background:#f5d7d7; }
+#csv-list li.status-bad.selected { background:#e8b3b3; }
+#csv-list .name { display:block; font-weight:bold; word-break:break-all; }
+#csv-list .meta { display:block; font-size:11px; color:#333; }
+#csv-list li.status-bad .meta { color:#660000; }
+#csv-list li.status-warn .meta { color:#4a3d00; }
+#csv-list .issues { display:block; font-size:11px; color:#a00000; font-style:italic; }
+#csv-list li.status-warn .issues { color:#6b5800; }
+#file-stats { font-size:11px; color:#222; padding:4px 6px; background:#b6c7db; }
 </style>
 <script src="lib/common.js" charset="utf-8"></script>
 <script src="//d3js.org/d3.v3.min.js" charset="utf-8"></script>
@@ -39,9 +55,8 @@ html, body {
 <body>
 <div id="nav">
   <div id="selectors">
-    <select id="csv-selector">
-      <option>Select an existing CSV file...</option>
-    </select>
+    <div id="file-stats">Loading CSV files...</div>
+    <ul id="csv-list"></ul>
   </div>
   <p>
   <input id="start-btn" type="button" value="Start Visualization">
@@ -63,8 +78,8 @@ html, body {
 <iframe id="main_iframe" frameborder="0" src="lib/placeholder.htm"></iframe>
 </div>
 <script>
-var csvSelector = document.getElementById('csv-selector');
-csvSelector.addEventListener("change", trackSelection, false);
+var csvListEl = document.getElementById('csv-list');
+var fileStatsEl = document.getElementById('file-stats');
 document.getElementById('start-btn').addEventListener("click", startVisualization, false);
 document.getElementById('del-csv-btn').addEventListener("click", deleteCsv, false);
 document.getElementById('download-csv-btn').addEventListener("click", downloadCsv, false);
@@ -78,28 +93,82 @@ function loadExistingCsvFiles(){
   var dataUrl = getBaseUrl() + "/api/csv";
   d3.json(dataUrl, function(error, data) {
     if (error){
-      alert("Failed to fetch list of CSV files on the server. Is network down? Otherwise, server issue.");
+      fileStatsEl.textContent = "Failed to fetch CSV file list from server.";
       return console.log(error);
     }
-    discoveredCsvs = data;
-    createCsvList(discoveredCsvs);
+    discoveredCsvs = data || [];
+    renderCsvList(discoveredCsvs);
   });
 }
 
 loadExistingCsvFiles();
 
-function createCsvList(csvs){
+function renderCsvList(csvs){
+  csvListEl.innerHTML = '';
+  var counts = { ok: 0, warn: 0, bad: 0 };
   for(var i = 0; i < csvs.length; i++){
-    var opt = document.createElement("option");
-    opt.setAttribute("value",csvs[i].filename);
-    opt.innerHTML = csvs[i].filename;
-    csvSelector.appendChild(opt);
+    var item = csvs[i];
+    var st = item.status || 'ok';
+    if (counts[st] !== undefined) counts[st]++;
+
+    var li = document.createElement("li");
+    li.setAttribute("data-filename", item.filename);
+    li.classList.add("status-" + st);
+    var name = document.createElement("span");
+    name.className = "name";
+    var prefix = st === 'bad' ? '✖ ' : (st === 'warn' ? '⚠ ' : '');
+    name.innerHTML = prefix + item.filename + ' <span style="font-weight:normal;font-size:11px;">[' + st + ']</span>';
+    li.appendChild(name);
+
+    var meta = document.createElement("span");
+    meta.className = "meta";
+    var parts = [];
+    if (item.sizeHuman) parts.push(item.sizeHuman);
+    parts.push('readable=' + item.readable);
+    parts.push('empty=' + item.empty);
+    if (item.extension) parts.push('ext=' + item.extension);
+    if (item.fieldCount != null) parts.push(item.fieldCount + " fields");
+    if (item.sampleRowCount != null) parts.push("~" + item.sampleRowCount + " rows(sample)");
+    meta.textContent = parts.join(" · ");
+    li.appendChild(meta);
+
+    if (item.parseError) {
+      var parse = document.createElement("span");
+      parse.className = "issues";
+      parse.textContent = "parse: " + item.parseError;
+      li.appendChild(parse);
+    }
+    if (item.issues && item.issues.length) {
+      var iss = document.createElement("span");
+      iss.className = "issues";
+      iss.textContent = "issues: " + item.issues.join(", ");
+      li.appendChild(iss);
+    }
+    li.addEventListener("click", function(ev){
+      var filename = this.getAttribute("data-filename");
+      var nodes = csvListEl.childNodes;
+      for(var k = 0; k < nodes.length; k++){
+        if (nodes[k].classList) nodes[k].classList.remove("selected");
+      }
+      this.classList.add("selected");
+      trackSelection(filename);
+    }, false);
+    csvListEl.appendChild(li);
   }
+  fileStatsEl.textContent = "CSV files: " + csvs.length +
+      " (ok: " + counts.ok + ", warn: " + counts.warn + ", bad: " + counts.bad + ")";
 }
 
-function trackSelection(evt){
-  selectedCsv = evt.target.value;
-  localStorage.setItem("selectedCsv",selectedCsv);
+function trackSelection(filename){
+  selectedCsv = filename;
+  localStorage.setItem("selectedCsv", selectedCsv);
+}
+
+function getSelectedMeta(){
+  for(var i = 0; i < discoveredCsvs.length; i++){
+    if (discoveredCsvs[i].filename === selectedCsv) return discoveredCsvs[i];
+  }
+  return null;
 }
 
 function startVisualization(){
@@ -107,18 +176,41 @@ function startVisualization(){
     alert("No CSV file selected.");
     return;
   }
+  var meta = getSelectedMeta();
+  if (meta && meta.status === 'bad') {
+    alert("This file has critical health issues and cannot be visualized:\n- " +
+          (meta.issues ? meta.issues.join("\n- ") : "unknown"));
+    return;
+  }
+  if (meta && meta.status === 'warn') {
+    if (!confirm("This file has warnings (" +
+        (meta.issues ? meta.issues.join(", ") : "") +
+        "). Proceed anyway?")) {
+      return;
+    }
+  }
   document.getElementById('main_iframe').src = "csv_dashboard.htm";
 }
 
 function deleteCsv(){
-  var dataUrl = getBaseUrl() + "/api/csv/" + selectedCsv;
+  if(selectedCsv == null){
+    alert("No CSV file selected.");
+    return;
+  }
+  var dataUrl = getBaseUrl() + "/api/csv/" + encodeURIComponent(selectedCsv);
   var http = new XMLHttpRequest();
   http.open("DELETE", dataUrl);
   http.onreadystatechange = function() {
     if(http.readyState == 4){
       if(http.status == 200){
-        //console.log(selectedCsv+" deleted successfully");
         location.reload(true);
+      }else if(http.status == 403){
+        try{
+          var err = JSON.parse(http.responseText);
+          alert("Cannot delete: " + (err.message || err.error));
+        }catch(_){
+          alert("Cannot delete this file.");
+        }
       }else{
         console.log(http.status+": "+http.responseText);
       }

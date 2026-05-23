@@ -43,6 +43,12 @@ app.get('/', function (req, res) {
     res.redirect('/dashboard');
 });
 
+//### CSV uploads health check + unified classifier (shared by startup log + /api/csv + /api/csv/health + delete permission)
+var uploadsHealth = require('./lib/uploads-health');
+var uploadsManager = require('./lib/uploads-manager');
+var UPLOAD_DIR = path.resolve(__dirname, 'public/uploads');
+//### end health check
+
 //expose uploaded files for download
 app.use('/downloads', express.static(__dirname + '/public/uploads'));
 
@@ -68,23 +74,37 @@ var upload = multer({ storage: storage, fileFilter: fileFilterFnc });
 */
 var upload = multer({ storage: storage });
 
+app.get('/api/csv/health', function (req, res) {
+    var report = uploadsHealth.scan(UPLOAD_DIR);
+    res.send(JSON.stringify(report));
+});
+
 app.get('/api/csv', function (req, res) {
-    var fs = require('fs');
-    var csvFiles = [];
-    fs.readdir('public/uploads/', function(err, items) {
-        for(var i = 0; i < items.length; i++) {
-          csvFiles.push({'filename': items[i]});
-          //if(argv.verbose) console.log(items[i]);
-        }
-      res.send(JSON.stringify(csvFiles));
+    var report = uploadsHealth.scan(UPLOAD_DIR);
+    var csvFiles = report.files.map(function (f) {
+        return {
+            filename: f.filename,
+            kind: f.kind,
+            status: f.status,
+            sizeBytes: f.sizeBytes,
+            sizeHuman: f.sizeHuman,
+            readable: f.readable,
+            empty: f.empty,
+            extension: f.extension,
+            fieldCount: f.fieldCount,
+            sampleRowCount: f.sampleRowCount,
+            parseError: f.parseError,
+            issues: f.issues || []
+        };
     });
+    res.send(JSON.stringify(csvFiles));
 });
 
 app.post('/api/csv', upload.single('csvfile'), function (req, res) {
     // req.file is the `csvfile` file
     // req.body will hold the text fields, if there were any
     //var result = {'uploadedFile': req.file.filename};
-    //res.send(JSON.stringify(result));
+  	//res.send(JSON.stringify(result));
 
     /* we do a redirect to force browser client to "refresh" the dashboard
      * upon upload completion to see the new CSV file in the list for selection
@@ -132,12 +152,19 @@ app.get('/api/csv/:filename', function (req, res) {
 });
 
 app.delete('/api/csv/:filename', function (req, res) {
+    var filename = req.params.filename;
+    var kind = uploadsManager.classify(filename);
+    if (!uploadsManager.canDelete(kind)) {
+        res.status(403).send(JSON.stringify({ error: 'cannot-delete', kind: kind, message: 'Only user-uploaded files and orphans can be deleted' }));
+        return;
+    }
     var fs = require('fs');
-    fs.unlinkSync("public/uploads/"+req.params.filename);
-    res.send("[]");
-    /* up to the browser client / dashboard to do the refresh to show
-     * updated list of CSV files after deletion
-     */
+    try {
+        fs.unlinkSync(path.join(UPLOAD_DIR, filename));
+        res.send(JSON.stringify({ deleted: filename, kind: kind }));
+    } catch (e) {
+        res.status(500).send(JSON.stringify({ error: 'delete-failed', message: e.message }));
+    }
 });  
 //### end APIs
 
@@ -151,21 +178,25 @@ process.on('SIGINT', function() {
 var appInfo = JSON.parse(fs.readFileSync('./package.json', 'utf8'));
 console.log("\n%s v%s dashboard", appInfo.name, appInfo.version);
 
+//run health check at startup so maintainers see any bad files before users do
+var startupHealthReport = uploadsHealth.scan(UPLOAD_DIR);
+uploadsHealth.log(startupHealthReport, argv.verbose);
+
 app.listen(argv.port, argv.address, function () {
     console.log("\nListening by default/provided IP/hostname at: http://%s:%s\n", argv.address, argv.port);
 });
 
 if(argv.address != "0.0.0.0"){
     try{
-    if(typeof os.hostname() !== 'undefined' && argv.address != os.hostname()){
-        dns.lookup(os.hostname(), function(err,address,family){
-        if(address != argv.address){
-            app.listen(argv.port, address, function(){
-            console.log("\nListening by automatic hostname lookup & it's matching IP at: http://%s:%s & http://%s:%s\n",os.hostname(),argv.port,address,argv.port);
-            });
-        }
-        });
-    }
+	if(typeof os.hostname() !== 'undefined' && argv.address != os.hostname()){
+	    dns.lookup(os.hostname(), function(err,address,family){
+		if(address != argv.address){
+		    app.listen(argv.port, address, function(){
+			console.log("\nListening by automatic hostname lookup & it's matching IP at: http://%s:%s & http://%s:%s\n",os.hostname(),argv.port,address,argv.port);
+		    });
+		}
+	    });
+	}
     }catch(err){
         //no need to log anything here?
         //console.log(err);

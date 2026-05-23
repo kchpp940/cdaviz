@@ -98,8 +98,8 @@ function renderGenericTrendplot(baseElementIdToRenderInside,dataset,xField,yFiel
           .range([ 0, chartSizing.width ]);
     
   var y = d3.scale.linear()
-          .domain([0, d3.max(dataset, function(d) { return d[yField]; })])
-          .range([ chartSizing.height, 0 ]);
+    	    .domain([0, d3.max(dataset, function(d) { return d[yField]; })])
+    	    .range([ chartSizing.height, 0 ]);
 
   var xAxis = d3.svg.axis().scale(x).orient("bottom");
   var yAxis = d3.svg.axis().scale(y).orient("left");
